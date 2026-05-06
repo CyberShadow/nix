@@ -101,7 +101,9 @@ sources = files(
   'xml-writer.cc',
 )
 
-if host_machine.system() != 'windows'
+if host_machine.system() == 'windows'
+  subdir('windows')
+else
   subdir('unix')
 endif
 

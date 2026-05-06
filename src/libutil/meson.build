@@ -48,7 +48,23 @@ subdir('nix-meson-build-support/libatomic')
 
 if host_machine.system() == 'windows'
   socket = cxx.find_library('ws2_32')
-  deps_other += socket
+  netapi32 = cxx.find_library('netapi32')
+  advapi32 = cxx.find_library('advapi32')
+  crypt32 = cxx.find_library('crypt32')
+  ole32 = cxx.find_library('ole32')
+  oleaut32 = cxx.find_library('oleaut32')
+  user32 = cxx.find_library('user32')
+  userenv = cxx.find_library('userenv')
+  deps_other += [
+    socket,
+    netapi32,
+    advapi32,
+    crypt32,
+    ole32,
+    oleaut32,
+    user32,
+    userenv,
+  ]
 elif host_machine.system() == 'sunos'
   socket = cxx.find_library('socket')
   network_service_library = cxx.find_library('nsl')
@@ -232,7 +248,16 @@ libraries_private = []
 if host_machine.system() == 'windows'
   # `libraries_private` cannot contain ad-hoc dependencies (from
   # `find_library), so we need to do this manually
-  libraries_private += [ '-lws2_32' ]
+  libraries_private += [
+    '-lws2_32',
+    '-lnetapi32',
+    '-ladvapi32',
+    '-lcrypt32',
+    '-lole32',
+    '-loleaut32',
+    '-luser32',
+    '-luserenv',
+  ]
 endif
 
 subdir('nix-meson-build-support/export')
