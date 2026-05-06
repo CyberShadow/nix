@@ -31,9 +31,7 @@ void DerivationBuilderDeleter::operator()(DerivationBuilder * builder) noexcept
 #ifdef _WIN32
 
 DerivationBuilderUnique makeDerivationBuilder(
-    LocalStore & store,
-    std::unique_ptr<DerivationBuilderCallbacks> miscMethods,
-    DerivationBuilderParams params)
+    LocalStore & store, std::unique_ptr<DerivationBuilderCallbacks> miscMethods, DerivationBuilderParams params)
 {
     bool useSandbox = false;
     const LocalSettings & localSettings = store.config->getLocalSettings();
@@ -60,8 +58,7 @@ DerivationBuilderUnique makeDerivationBuilder(
         throw Error("feature 'uid-range' is only supported in sandboxed builds");
 
     return DerivationBuilderUnique(
-        new windows::WindowsDerivationBuilder(
-            store, std::move(miscMethods), std::move(params), useSandbox));
+        new windows::WindowsDerivationBuilder(store, std::move(miscMethods), std::move(params), useSandbox));
 }
 
 #endif // _WIN32

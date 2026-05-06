@@ -101,7 +101,23 @@ endif
 
 if host_machine.system() == 'windows'
   wsock32 = cxx.find_library('wsock32')
-  deps_other += [ wsock32 ]
+  netapi32 = cxx.find_library('netapi32') # NetUserAdd, NetLocalGroupAddMembers
+  advapi32 = cxx.find_library('advapi32') # LsaOpenPolicy, SetEntriesInAclW, LookupAccountNameW
+  crypt32 = cxx.find_library('crypt32') # CryptProtectData, CryptUnprotectData
+  ole32 = cxx.find_library('ole32') # CoInitializeEx, CoCreateInstance
+  oleaut32 = cxx.find_library('oleaut32') # SysAllocString, VARIANT helpers
+  user32 = cxx.find_library('user32') # OpenWindowStationW, OpenDesktopW
+  userenv = cxx.find_library('userenv') # CreateEnvironmentBlock, GetUserProfileDirectoryW
+  deps_other += [
+    wsock32,
+    netapi32,
+    advapi32,
+    crypt32,
+    ole32,
+    oleaut32,
+    user32,
+    userenv,
+  ]
 endif
 
 subdir('nix-meson-build-support/libatomic')
@@ -281,8 +297,8 @@ sources = files(
   'binary-cache-store.cc',
   'build-result.cc',
   'build/build-log.cc',
-  'build/derivation-builder.cc',
   'build/derivation-builder-factory.cc',
+  'build/derivation-builder.cc',
   'build/derivation-building-goal.cc',
   'build/derivation-check.cc',
   'build/derivation-env-desugar.cc',

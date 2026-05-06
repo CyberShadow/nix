@@ -223,10 +223,10 @@ struct DerivationBuilderDeleter
 
 using DerivationBuilderUnique = std::unique_ptr<DerivationBuilder, DerivationBuilderDeleter>;
 
-#ifndef _WIN32 // TODO enable `DerivationBuilder` on Windows
 DerivationBuilderUnique makeDerivationBuilder(
     LocalStore & store, std::unique_ptr<DerivationBuilderCallbacks> miscMethods, DerivationBuilderParams params);
 
+#ifndef _WIN32 // external builder is not enabled on Windows yet
 /**
  * @param handler Must be chosen such that it supports the given
  * derivation.

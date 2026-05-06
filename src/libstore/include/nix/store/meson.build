@@ -24,6 +24,7 @@ headers = [ config_pub_h ] + files(
   'build/drv-output-substitution-goal.hh',
   'build/goal.hh',
   'build/substitution-goal.hh',
+  'build/windows-derivation-builder.hh',
   'build/worker.hh',
   'builtins.hh',
   'builtins/buildenv.hh',
