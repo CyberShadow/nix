@@ -137,7 +137,7 @@ public:
     /**
      * Cleanup code to run when destroying any DerivationBuilderImpl implementation.
      */
-    void cleanupOnDestruction() noexcept
+    void cleanupOnDestruction() noexcept override
     {
         /* Careful: we should never ever throw an exception from a
            noexcept function. */
@@ -2077,18 +2077,8 @@ StorePath DerivationBuilderImpl::makeFallbackPath(const StorePath & path)
 
 namespace nix {
 
-void DerivationBuilderDeleter::operator()(DerivationBuilder * builder) noexcept
-{
-    if (!builder) /* Idempotent and handles nullptr as any deleter must. */
-        return;
-
-    if (auto builderImpl = dynamic_cast<DerivationBuilderImpl *>(builder))
-        /* Note that this might call into virtual functions, which we can't do in a destructor of
-           the DerivationBuilderImpl itself. */
-        builderImpl->cleanupOnDestruction();
-
-    delete builder;
-}
+// DerivationBuilderDeleter::operator() is defined in the portable factory file:
+// src/libstore/build/derivation-builder-factory.cc
 
 std::unique_ptr<DerivationBuilder, DerivationBuilderDeleter> makeDerivationBuilder(
     LocalStore & store, std::unique_ptr<DerivationBuilderCallbacks> miscMethods, DerivationBuilderParams params)

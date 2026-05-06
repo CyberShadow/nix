@@ -282,6 +282,7 @@ sources = files(
   'build-result.cc',
   'build/build-log.cc',
   'build/derivation-builder.cc',
+  'build/derivation-builder-factory.cc',
   'build/derivation-building-goal.cc',
   'build/derivation-check.cc',
   'build/derivation-env-desugar.cc',

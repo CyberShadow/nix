@@ -184,6 +184,16 @@ struct DerivationBuilder : RestrictionContext
      * killed.
      */
     virtual bool killChild() = 0;
+
+    /**
+     * Pre-destruction cleanup that may call virtual functions.
+     *
+     * Called by `DerivationBuilderDeleter` before `delete`, because
+     * virtual calls are unsafe inside a destructor. Implementations
+     * override this to tear down child processes, release locks, etc.
+     * The default is a no-op (safe for stubs and base classes).
+     */
+    virtual void cleanupOnDestruction() noexcept {}
 };
 
 /**
