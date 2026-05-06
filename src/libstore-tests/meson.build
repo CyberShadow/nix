@@ -58,6 +58,7 @@ sources = files(
   'common-protocol.cc',
   'content-address.cc',
   'derivation-advanced-attrs.cc',
+  'derivation-builder-factory-test.cc',
   'derivation/external-formats.cc',
   'derivation/invariants.cc',
   'derivations.cc',
