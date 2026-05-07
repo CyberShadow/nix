@@ -110,6 +110,7 @@ private:
     void createTmpDir();
     void initEnv();
     void prepareScratchOutputs();
+    void prepareFlatScratchOutputs();
     void grantBuilderAccessToTmp();
     void denySystemDirsToBuilder();
     void grantWinstaDesktopAccess();

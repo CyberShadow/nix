@@ -8,6 +8,7 @@
 #include "nix/util/file-system.hh"
 #include "nix/util/os-string.hh"
 #include "nix/util/strings.hh"
+#include "nix/util/util.hh"
 #include "nix/util/windows-async-pipe.hh"
 #include "nix/util/windows-sandbox/acl.hh"
 #include "nix/util/windows-sandbox/desktop.hh"
@@ -71,6 +72,26 @@ std::string trimWindowsMessage(std::string message)
     while (!message.empty() && (message.back() == '\r' || message.back() == '\n'))
         message.pop_back();
     return message;
+}
+
+bool isFlatFileOutput(const DerivationOutput & output)
+{
+    return std::visit(
+        overloaded{
+            [](const DerivationOutput::CAFixed & dof) {
+                return dof.ca.method.getFileIngestionMethod() == FileIngestionMethod::Flat;
+            },
+            [](const DerivationOutput::CAFloating & dof) {
+                return dof.method.getFileIngestionMethod() == FileIngestionMethod::Flat;
+            },
+            [](const DerivationOutput::Impure & doi) {
+                return doi.method.getFileIngestionMethod() == FileIngestionMethod::Flat;
+            },
+            [](const auto &) {
+                return false;
+            },
+        },
+        output.raw);
 }
 
 } // namespace
@@ -143,6 +164,7 @@ std::optional<MuxablePipePollState::CommChannel> WindowsDerivationBuilder::start
     resolveBuilderUser();
     createTmpDir();
     prepareScratchOutputs();
+    prepareFlatScratchOutputs();
     initEnv();
 
     // Current M3/M4 behavior keeps spawnAsBuilder() even when sandboxing is disabled.
@@ -291,6 +313,19 @@ void WindowsDerivationBuilder::prepareScratchOutputs()
     }
 }
 
+void WindowsDerivationBuilder::prepareFlatScratchOutputs()
+{
+    for (const auto & [outputName, output] : drv.outputs) {
+        if (!isFlatFileOutput(output))
+            continue;
+        auto scratchPath = get(scratchOutputs, outputName);
+        assert(scratchPath);
+        auto realPath = store.toRealPath(*scratchPath);
+        deletePath(realPath);
+        writeFile(realPath, "", 0666, FsSync::No, FinalSymlink::DontFollow);
+    }
+}
+
 void WindowsDerivationBuilder::initEnv()
 {
     env.clear();
@@ -339,13 +374,21 @@ void WindowsDerivationBuilder::grantBuilderAccessToTmp()
     savedAcls.push_back(sandbox::acl::grantSidPathAccess(builderUser.sidString, tmpDir, tmpMask, true));
 
     const auto scratchParentMask = FILE_GENERIC_READ | FILE_GENERIC_WRITE;
+    const auto scratchFileMask = FILE_GENERIC_READ | FILE_GENERIC_WRITE | DELETE;
     std::set<std::filesystem::path> grantedScratchParents;
-    for (const auto & [_, scratchPath] : scratchOutputs) {
+    for (const auto & [outputName, scratchPath] : scratchOutputs) {
         auto scratchParent = store.toRealPath(scratchPath).parent_path();
-        if (!grantedScratchParents.insert(scratchParent).second)
-            continue;
-        savedAcls.push_back(
-            sandbox::acl::grantSidPathAccess(builderUser.sidString, scratchParent, scratchParentMask, false));
+        if (grantedScratchParents.insert(scratchParent).second)
+            savedAcls.push_back(
+                sandbox::acl::grantSidPathAccess(builderUser.sidString, scratchParent, scratchParentMask, false));
+
+        auto output = get(drv.outputs, outputName);
+        assert(output);
+        if (isFlatFileOutput(*output)) {
+            auto scratchFile = store.toRealPath(scratchPath);
+            savedAcls.push_back(
+                sandbox::acl::grantSidPathAccess(builderUser.sidString, scratchFile, scratchFileMask, false));
+        }
     }
 }
 
