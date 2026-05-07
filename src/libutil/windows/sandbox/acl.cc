@@ -1,30 +1,184 @@
 #include "acl.hh"
 
 #include "nix/util/error.hh"
+#include "nix/util/os-string.hh"
 
-namespace nix::windows::sandbox::acl {
+#include <string>
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <aclapi.h>
+#include <sddl.h>
+
+namespace nix::windows::sandbox::acl
+{
+
+namespace {
+
+struct LocalSid
+{
+    explicit LocalSid(std::wstring_view sidString)
+    {
+        std::wstring sidValue(sidString);
+        if (!ConvertStringSidToSidW(sidValue.c_str(), &sid))
+            throw windows::WinError("windows sandbox acl: ConvertStringSidToSidW(%1%) failed", os_string_to_string(sidString));
+    }
+
+    ~LocalSid()
+    {
+        if (sid)
+            LocalFree(sid);
+    }
+
+    PSID get() const
+    {
+        return sid;
+    }
+
+private:
+    PSID sid = nullptr;
+};
+
+struct LocalAcl
+{
+    PACL acl = nullptr;
+
+    ~LocalAcl()
+    {
+        if (acl)
+            LocalFree(acl);
+    }
+};
+
+std::wstring toWidePath(const std::filesystem::path & path)
+{
+    return path.wstring();
+}
+
+[[noreturn]] void throwWindowsAclError(DWORD errorCode, const std::filesystem::path & path, std::string_view operation)
+{
+    throw windows::WinError(
+        errorCode, "windows sandbox acl: %1% failed for %2%", operation, path.generic_string());
+}
+
+std::vector<std::byte> capturePathDaclDescriptor(const std::filesystem::path & path)
+{
+    const std::wstring widePath = toWidePath(path);
+    DWORD lengthNeeded = 0;
+    if (!GetFileSecurityW(widePath.c_str(), DACL_SECURITY_INFORMATION, nullptr, 0, &lengthNeeded)) {
+        const DWORD errorCode = GetLastError();
+        if (errorCode != ERROR_INSUFFICIENT_BUFFER)
+            throwWindowsAclError(errorCode, path, "GetFileSecurityW preflight");
+    }
+    if (lengthNeeded == 0)
+        throw Error(
+            "windows sandbox acl: GetFileSecurityW returned empty descriptor for %1%", path.generic_string());
+
+    std::vector<std::byte> securityDescriptor(lengthNeeded);
+    if (!GetFileSecurityW(
+            widePath.c_str(),
+            DACL_SECURITY_INFORMATION,
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(securityDescriptor.data()),
+            lengthNeeded,
+            &lengthNeeded))
+        throwWindowsAclError(GetLastError(), path, "GetFileSecurityW");
+    securityDescriptor.resize(lengthNeeded);
+    return securityDescriptor;
+}
+
+PACL getSavedDacl(const SavedAcl & saved)
+{
+    if (saved.securityDescriptor.empty())
+        throw Error(
+            "windows sandbox acl: cannot revert ACL for %1% with an empty saved descriptor",
+            saved.path.generic_string());
+
+    BOOL present = FALSE;
+    BOOL defaulted = FALSE;
+    PACL dacl = nullptr;
+    if (!GetSecurityDescriptorDacl(
+            reinterpret_cast<PSECURITY_DESCRIPTOR>(const_cast<std::byte *>(saved.securityDescriptor.data())),
+            &present,
+            &dacl,
+            &defaulted))
+        throw windows::WinError("windows sandbox acl: GetSecurityDescriptorDacl");
+    if (!present)
+        throw Error("windows sandbox acl: saved ACL for %1% has no DACL", saved.path.generic_string());
+    return dacl;
+}
+
+SavedAcl mutatePathAcl(std::wstring_view sidString, const std::filesystem::path & path, DWORD accessMask, DWORD accessMode, DWORD inheritance)
+{
+    LocalSid sid(sidString);
+    SavedAcl saved{
+        .path = path,
+        .securityDescriptor = capturePathDaclDescriptor(path),
+    };
+
+    PACL oldDacl = getSavedDacl(saved);
+    EXPLICIT_ACCESS_W explicitAccess{};
+    explicitAccess.grfAccessPermissions = accessMask;
+    explicitAccess.grfAccessMode = static_cast<ACCESS_MODE>(accessMode);
+    explicitAccess.grfInheritance = inheritance;
+    explicitAccess.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    explicitAccess.Trustee.TrusteeType = TRUSTEE_IS_USER;
+    explicitAccess.Trustee.ptstrName = static_cast<LPWSTR>(sid.get());
+
+    LocalAcl newDacl;
+    const DWORD setEntriesResult = SetEntriesInAclW(1, &explicitAccess, oldDacl, &newDacl.acl);
+    if (setEntriesResult != ERROR_SUCCESS)
+        throwWindowsAclError(setEntriesResult, path, "SetEntriesInAclW");
+
+    std::wstring mutablePath = toWidePath(path);
+    const DWORD setSecurityResult = SetNamedSecurityInfoW(
+        mutablePath.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, newDacl.acl, nullptr);
+    if (setSecurityResult != ERROR_SUCCESS)
+        throwWindowsAclError(setSecurityResult, path, "SetNamedSecurityInfoW");
+
+    return saved;
+}
+
+}
 
 SavedAcl
 grantSidPathAccess(std::wstring_view sidString, const std::filesystem::path & path, DWORD accessMask, bool inherit)
 {
-    (void) sidString;
-    (void) path;
-    (void) accessMask;
-    (void) inherit;
-    throw UnimplementedError("windows sandbox acl: grantSidPathAccess is not implemented");
+    const DWORD inheritance = inherit ? (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) : 0;
+    return mutatePathAcl(sidString, path, accessMask, GRANT_ACCESS, inheritance);
 }
 
 SavedAcl denySidPathWrite(std::wstring_view sidString, const std::filesystem::path & path)
 {
-    (void) sidString;
-    (void) path;
-    throw UnimplementedError("windows sandbox acl: denySidPathWrite is not implemented");
+    constexpr DWORD denyMask =
+        FILE_GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_WRITE_ATTRIBUTES
+        | GENERIC_WRITE | DELETE | FILE_DELETE_CHILD;
+    return mutatePathAcl(
+        sidString, path, denyMask, DENY_ACCESS, OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE);
 }
 
 void revertAcl(const SavedAcl & saved)
 {
-    (void) saved;
-    throw UnimplementedError("windows sandbox acl: revertAcl is not implemented");
+    if (saved.path.empty())
+        throw Error("windows sandbox acl: cannot revert ACL with an empty path");
+
+    const std::wstring widePath = toWidePath(saved.path);
+    const DWORD attributes = GetFileAttributesW(widePath.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        const DWORD errorCode = GetLastError();
+        if (errorCode == ERROR_FILE_NOT_FOUND || errorCode == ERROR_PATH_NOT_FOUND)
+            throw Error(
+                "windows sandbox acl: cannot revert ACL because path no longer exists: %1%",
+                saved.path.generic_string());
+        throwWindowsAclError(errorCode, saved.path, "GetFileAttributesW");
+    }
+
+    PACL savedDacl = getSavedDacl(saved);
+    std::wstring mutablePath = toWidePath(saved.path);
+    const DWORD setSecurityResult = SetNamedSecurityInfoW(
+        mutablePath.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, savedDacl, nullptr);
+    if (setSecurityResult != ERROR_SUCCESS)
+        throwWindowsAclError(setSecurityResult, saved.path, "SetNamedSecurityInfoW");
 }
 
 } // namespace nix::windows::sandbox::acl
