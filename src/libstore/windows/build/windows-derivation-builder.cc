@@ -9,6 +9,8 @@
 #include "nix/util/os-string.hh"
 #include "nix/util/strings.hh"
 #include "nix/util/windows-async-pipe.hh"
+#include "nix/util/windows-sandbox/acl.hh"
+#include "nix/util/windows-sandbox/desktop.hh"
 #include "nix/util/windows-sandbox/firewall.hh"
 #include "nix/util/windows-sandbox/users.hh"
 
@@ -142,6 +144,8 @@ std::optional<MuxablePipePollState::CommChannel> WindowsDerivationBuilder::start
     createTmpDir();
     prepareScratchOutputs();
     initEnv();
+
+    // Current M3/M4 behavior keeps spawnAsBuilder() even when sandboxing is disabled.
     grantBuilderAccessToTmp();
     denySystemDirsToBuilder();
     grantWinstaDesktopAccess();
@@ -345,9 +349,19 @@ void WindowsDerivationBuilder::grantBuilderAccessToTmp()
     }
 }
 
-void WindowsDerivationBuilder::denySystemDirsToBuilder() {}
+void WindowsDerivationBuilder::denySystemDirsToBuilder()
+{
+    if (!useSandbox)
+        return;
+    savedAcls.push_back(sandbox::acl::denySidPathWrite(builderUser.sidString, "C:\\Windows\\Temp"));
+}
 
-void WindowsDerivationBuilder::grantWinstaDesktopAccess() {}
+void WindowsDerivationBuilder::grantWinstaDesktopAccess()
+{
+    if (!useSandbox)
+        return;
+    sandbox::desktop::grantDefaultDesktopAccess(builderUser.sidString);
+}
 
 void WindowsDerivationBuilder::installFirewallRule()
 {
