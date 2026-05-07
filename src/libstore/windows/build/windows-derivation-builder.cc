@@ -8,6 +8,23 @@
 
 namespace nix::windows {
 
+void requireWindowsDerivationBuilderSupported(
+    const BasicDerivation & drv, const DerivationOptions<StorePath> & drvOptions)
+{
+    experimentalFeatureSettings.require(
+        Xp::WindowsBuilder,
+        "building derivations on Windows is experimental; enable it with --extra-experimental-features windows-builder");
+
+    if (drvOptions.getRequiredSystemFeatures(drv).count("recursive-nix"))
+        throw UnimplementedError("feature 'recursive-nix' is not supported by the Windows derivation builder");
+
+    if (drvOptions.useUidRange(drv))
+        throw UnimplementedError("feature 'uid-range' is not supported on Windows");
+
+    if (!drvOptions.additionalSandboxProfile.empty())
+        throw UnimplementedError("feature '__sandboxProfile' is not supported on Windows");
+}
+
 WindowsDerivationBuilder::WindowsDerivationBuilder(
     LocalStore & store_,
     std::unique_ptr<DerivationBuilderCallbacks> miscMethods_,
@@ -18,8 +35,7 @@ WindowsDerivationBuilder::WindowsDerivationBuilder(
     , miscMethods{std::move(miscMethods_)}
     , useSandbox{useSandbox_}
 {
-    if (drvOptions.useUidRange(drv))
-        throw UnimplementedError("feature 'uid-range' is not supported on Windows");
+    requireWindowsDerivationBuilderSupported(drv, drvOptions);
     // __noChroot is honored on Windows: it skips the per-build firewall rule
     // (i.e., the build can reach the network) but keeps tmpdir RW and system-dir
     // deny ACEs intact. See startBuild() / installFirewallRule() guard (M3+).

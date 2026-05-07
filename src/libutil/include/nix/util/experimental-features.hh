@@ -37,6 +37,7 @@ enum struct ExperimentalFeature {
     VerifiedFetches,
     PipeOperators,
     ExternalBuilders,
+    WindowsBuilder,
     BLAKE3Hashes,
 };
 

@@ -33,6 +33,8 @@ void DerivationBuilderDeleter::operator()(DerivationBuilder * builder) noexcept
 DerivationBuilderUnique makeDerivationBuilder(
     LocalStore & store, std::unique_ptr<DerivationBuilderCallbacks> miscMethods, DerivationBuilderParams params)
 {
+    windows::requireWindowsDerivationBuilderSupported(params.drv, params.drvOptions);
+
     bool useSandbox = false;
     const LocalSettings & localSettings = store.config->getLocalSettings();
 
@@ -53,9 +55,6 @@ DerivationBuilderUnique makeDerivationBuilder(
 
     if (store.storeDir != store.config->realStoreDir.get())
         throw Error("building using a diverted store is not supported on this platform");
-
-    if (!useSandbox && params.drvOptions.useUidRange(params.drv))
-        throw Error("feature 'uid-range' is only supported in sandboxed builds");
 
     return DerivationBuilderUnique(
         new windows::WindowsDerivationBuilder(store, std::move(miscMethods), std::move(params), useSandbox));

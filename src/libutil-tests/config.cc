@@ -234,6 +234,12 @@ TEST(Config, toJSONOnNonEmptyConfigWithExperimentalSetting)
           })#"_json);
 }
 
+TEST(Config, WindowsBuilderExperimentalFeatureRoundTrip)
+{
+    ASSERT_EQ(parseExperimentalFeature("windows-builder"), Xp::WindowsBuilder);
+    ASSERT_EQ(showExperimentalFeature(Xp::WindowsBuilder), "windows-builder");
+}
+
 TEST(Config, setSettingAlias)
 {
     Config config;

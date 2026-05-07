@@ -272,6 +272,14 @@ constexpr std::array<ExperimentalFeatureDetails, numXpFeatures> xpFeatureDetails
         .trackingUrl = "https://github.com/NixOS/nix/milestone/62",
     },
     {
+        .tag = Xp::WindowsBuilder,
+        .name = "windows-builder",
+        .description = R"(
+            Enables the native Windows derivation builder implementation.
+        )",
+        .trackingUrl = "https://github.com/NixOS/nix/issues/13720",
+    },
+    {
         .tag = Xp::BLAKE3Hashes,
         .name = "blake3-hashes",
         .description = R"(

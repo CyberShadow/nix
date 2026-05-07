@@ -17,6 +17,9 @@ class AsyncPipe;
 
 namespace nix::windows {
 
+void requireWindowsDerivationBuilderSupported(
+    const BasicDerivation & drv, const DerivationOptions<StorePath> & drvOptions);
+
 /**
  * Windows native derivation builder.
  *
