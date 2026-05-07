@@ -6,6 +6,8 @@
 #  include "nix/store/build/derivation-builder.hh"
 #  include "nix/store/local-store.hh"
 #  include "nix/util/file-descriptor.hh"
+#  include "nix/util/windows-sandbox/acl.hh"
+#  include "nix/util/windows-sandbox/process.hh"
 
 #  include <windef.h>
 #  include <winbase.h>
@@ -80,9 +82,8 @@ private:
     /** Resolved info for the `nix-builder` user. */
     struct BuilderUser
     {
-        std::wstring username;
-        std::vector<std::byte> sid;
-        std::wstring profileDir;
+        std::wstring accountName;
+        std::wstring sidString;
     } builderUser;
 
     std::filesystem::path topTmpDir;
@@ -93,18 +94,16 @@ private:
     OutputPathMap scratchOutputs;
 
     StringMap env;
-
-    // Spawn artifacts: AutoCloseFD wraps HANDLE on Windows.
-    AutoCloseFD processHandle;
-    AutoCloseFD threadHandle;
-    AutoCloseFD jobHandle;
-    AutoCloseFD userToken;
-    DWORD pidValue = 0;
+    std::optional<windows::sandbox::process::SpawnedProcess> child;
 
     std::unique_ptr<windows::AsyncPipe> stdioPipe;
+    AutoCloseFD stdinHandle;
+    bool logFileOpen = false;
 
+    bool finishedSuccessfully = false;
+    bool childTerminatedNotified = false;
+    std::vector<windows::sandbox::acl::SavedAcl> savedAcls;
     bool firewallRuleInstalled = false;
-    bool tmpAclInstalled = false;
 
     // Implementation steps called from startBuild()
     void resolveBuilderUser();
@@ -115,7 +114,9 @@ private:
     void denySystemDirsToBuilder();
     void grantWinstaDesktopAccess();
     void installFirewallRule();
+    void closeLogResources();
     void spawnBuilder();
+    DWORD waitForBuilderExit();
 
     // Cleanup helpers
     void cleanupTmpDir(bool keepOnFailure);
@@ -123,8 +124,12 @@ private:
     void revertTmpAcl();
 
     // Helpers
+    void writeBuilderFile(const std::string & name, std::string_view contents);
+    std::wstring makeBuilderCommandLine();
     StorePath makeFallbackPath(OutputNameView outputName);
     StorePath makeFallbackPath(const StorePath & path);
+    std::string toBuilderPathIfStorePath(const std::string & value) const;
+    static std::string formatWindowsExitMessage(DWORD exitCode);
 };
 
 } // namespace nix::windows

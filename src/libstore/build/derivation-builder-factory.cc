@@ -39,11 +39,6 @@ DerivationBuilderUnique makeDerivationBuilder(
     const LocalSettings & localSettings = store.config->getLocalSettings();
 
     if (localSettings.sandboxMode == smEnabled) {
-        if (params.drvOptions.noChroot)
-            throw Error(
-                "derivation '%s' has '__noChroot' set, "
-                "but that's not allowed when 'sandbox' is 'true'",
-                store.printStorePath(params.drvPath));
         useSandbox = true;
     } else if (localSettings.sandboxMode == smDisabled)
         useSandbox = false;

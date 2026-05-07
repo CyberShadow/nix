@@ -15,6 +15,10 @@
 
 namespace nix {
 
+namespace windows {
+struct WindowsDerivationBuilder;
+}
+
 /**
  * Nix store and database schema version.
  *
@@ -518,6 +522,7 @@ private:
     friend struct DerivationGoal;
     /* Only used for createTempDirInStore. */
     friend class DerivationBuilderImpl;
+    friend struct windows::WindowsDerivationBuilder;
 };
 
 } // namespace nix
