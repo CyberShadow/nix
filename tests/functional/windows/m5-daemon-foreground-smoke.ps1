@@ -110,8 +110,15 @@ try {
   $oldRemote = $env:NIX_REMOTE
   try {
     $env:NIX_REMOTE = 'daemon'
-    $output = & $nixBuildExe '--extra-experimental-features' 'windows-builder' '--no-out-link' $exprPath 2>&1 | Out-String
-    $exitCode = $LASTEXITCODE
+    $oldErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      $output = & $nixBuildExe '--extra-experimental-features' 'windows-builder' '--no-out-link' $exprPath 2>&1 | Out-String
+      $exitCode = $LASTEXITCODE
+    }
+    finally {
+      $ErrorActionPreference = $oldErrorActionPreference
+    }
     Write-Host "EXIT=$exitCode"
     Write-Host $output
     if ($exitCode -ne 0) {
