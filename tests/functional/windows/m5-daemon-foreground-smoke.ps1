@@ -120,16 +120,16 @@ try {
 
     $lines = ($output -split "`r?`n") | Where-Object { $_.Trim().Length -gt 0 }
     $outPath = $lines[-1].Trim()
-    if (-not (Test-Path $outPath)) {
-      if ($outPath -like '/nix/store/*') {
-        $outPath = ($outPath -replace '^/nix/store', 'C:\ProgramData\nix\store').Replace('/', '\')
-      }
+    if ($outPath -notlike '/nix/store/*') {
+      throw "Expected daemon-mode build output path to be logical /nix/store/..., got: $outPath"
     }
-    if (-not (Test-Path $outPath)) {
+
+    $hostOutPath = ($outPath -replace '^/nix/store', 'C:\ProgramData\nix\store').Replace('/', '\')
+    if (-not (Test-Path $hostOutPath)) {
       throw "Could not resolve output path from build output: $outPath"
     }
 
-    $content = Get-Content -LiteralPath $outPath -Raw
+    $content = Get-Content -LiteralPath $hostOutPath -Raw
     if ($content -notmatch 'hi') {
       throw "Unexpected build output content: $content"
     }

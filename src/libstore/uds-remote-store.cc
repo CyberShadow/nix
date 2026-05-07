@@ -37,9 +37,9 @@ void UDSRemoteStoreConfig::anchor() {}
 void UDSRemoteStore::anchor() {}
 
 UDSRemoteStoreConfig::UDSRemoteStoreConfig(const std::filesystem::path & path, const StoreReference::Params & params)
-    : Store::Config{params, FilePathType::Native}
+    : Store::Config{params, FilePathType::Unix}
     , LocalFSStore::Config{params}
-    , RemoteStore::Config{params, FilePathType::Native}
+    , RemoteStore::Config{params, FilePathType::Unix}
     , path{path.empty() ? getDaemonSocketPath(*this) : path}
 {
 }

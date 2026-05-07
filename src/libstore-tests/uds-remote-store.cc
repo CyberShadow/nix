@@ -6,16 +6,14 @@ namespace nix {
 
 TEST(UDSRemoteStore, storeDir_absolutePath)
 {
-    std::filesystem::path storeDir =
+    std::string storeDir =
 #ifdef _WIN32
-        "C:\\";
+        "/my/store";
 #else
-        "/";
+        (std::filesystem::path{"/"} / "nix" / "store").string();
 #endif
-    storeDir /= "nix";
-    storeDir /= "store";
-    UDSRemoteStoreConfig config{"", {{"store", storeDir.string()}}};
-    EXPECT_EQ(config.storeDir, storeDir.string());
+    UDSRemoteStoreConfig config{"", {{"store", storeDir}}};
+    EXPECT_EQ(config.storeDir, storeDir);
 }
 
 TEST(UDSRemoteStore, storeDir_relativePath_rejected)
@@ -29,6 +27,19 @@ TEST(UDSRemoteStore, constructConfig)
 
     EXPECT_EQ(config.path, "/tmp/socket");
 }
+
+#ifdef _WIN32
+TEST(UDSRemoteStore, defaultStoreDirIsLogicalPath)
+{
+    UDSRemoteStoreConfig config{"", {}};
+    EXPECT_EQ(config.storeDir, "/nix/store");
+}
+
+TEST(UDSRemoteStore, storeDir_nativeWindowsPath_rejected)
+{
+    EXPECT_THROW(UDSRemoteStoreConfig("", {{"store", R"(C:\ProgramData\nix\store)"}}), UsageError);
+}
+#endif
 
 TEST(UDSRemoteStore, constructConfig_to_string)
 {
