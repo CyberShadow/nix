@@ -188,6 +188,63 @@ TEST(WindowsSandboxProcess, SpawnWhoamiCapturesBuilderIdentity)
 #endif
 }
 
+TEST(WindowsSandboxProcess, SpawnWithCustomEnvironmentCapturesInjectedValue)
+{
+#ifndef _WIN32
+    GTEST_SKIP() << "Windows-only sandbox test";
+#else
+    if (nix::windows::isWine())
+        GTEST_SKIP() << "requires real Windows token/process sandbox APIs";
+    if (!test_support::isElevated())
+        GTEST_SKIP() << "requires elevated administrator privileges for setup/firewall/user operations";
+
+    test_support::ScopedUsersTestMutex usersLock;
+
+    try {
+        setup::cleanupSandboxSetup();
+        auto cleanup = Finally([]() { setup::cleanupSandboxSetup(); });
+        setup::ensureSandboxSetup();
+
+        SECURITY_ATTRIBUTES pipeAttributes{};
+        pipeAttributes.nLength = sizeof(pipeAttributes);
+        pipeAttributes.bInheritHandle = TRUE;
+
+        HANDLE readPipeRaw = nullptr;
+        HANDLE writePipeRaw = nullptr;
+        if (!CreatePipe(&readPipeRaw, &writePipeRaw, &pipeAttributes, 0))
+            throw nix::windows::WinError("CreatePipe(stdout)");
+        AutoCloseFD readPipe(readPipeRaw);
+        AutoCloseFD writePipe(writePipeRaw);
+        if (!SetHandleInformation(readPipe.get(), HANDLE_FLAG_INHERIT, 0))
+            throw nix::windows::WinError("SetHandleInformation(stdout read end)");
+
+        auto stdinHandle = openNulForRead();
+        auto stderrHandle = openNulForWrite();
+        const process::StdioHandles stdio{
+            .stdinHandle = stdinHandle.get(),
+            .stdoutHandle = writePipe.get(),
+            .stderrHandle = stderrHandle.get(),
+        };
+
+        const std::string expectedValue = "unit4-env-injected-value";
+        const OsStringMap environment{
+            {L"NIX_UNIT4_TEST_ENV", string_to_os_string(expectedValue)},
+        };
+
+        const auto spawned = process::spawnAsBuilder(
+            L"cmd.exe /d /q /c echo %NIX_UNIT4_TEST_ENV%", builderWorkingDirectory(), stdio, environment);
+        writePipe.close();
+        const std::string output = readAllFromPipe(readPipe.get());
+        EXPECT_EQ(process::waitForProcess(spawned), 0U);
+        EXPECT_NE(output.find(expectedValue), std::string::npos) << output;
+    } catch (const nix::windows::WinError & e) {
+        if (isExpectedPrivilegeSkip(e))
+            GTEST_SKIP() << "insufficient privileges for token/process sandbox path (error " << e.lastError << ")";
+        throw;
+    }
+#endif
+}
+
 TEST(WindowsSandboxProcess, ClosingJobHandleTerminatesProcess)
 {
 #ifndef _WIN32

@@ -2,6 +2,7 @@
 ///@file
 
 #include "nix/util/file-descriptor.hh"
+#include "nix/util/os-string.hh"
 
 #include <filesystem>
 #include <string_view>
@@ -28,6 +29,11 @@ struct SpawnedProcess
 
 SpawnedProcess spawnAsBuilder(
     std::wstring_view commandLine, const std::filesystem::path & workingDirectory, const StdioHandles & stdio);
+SpawnedProcess spawnAsBuilder(
+    std::wstring_view commandLine,
+    const std::filesystem::path & workingDirectory,
+    const StdioHandles & stdio,
+    const OsStringMap & environment);
 DWORD waitForProcess(const SpawnedProcess & process);
 bool terminateJob(const SpawnedProcess & process, UINT exitCode);
 

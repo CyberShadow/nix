@@ -35,7 +35,7 @@ void AsyncPipe::createAsyncPipe(HANDLE iocp)
     psa2.bInheritHandle = TRUE;
 
     writeSide = CreateFileA(pipeName.c_str(), GENERIC_WRITE, 0, &psa2, OPEN_EXISTING, 0, NULL);
-    if (!readSide)
+    if (!writeSide)
         throw WinError("CreateFileA(%s)", pipeName);
 }
 

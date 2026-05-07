@@ -219,11 +219,7 @@ Pid spawnProcess(const std::filesystem::path & realProgram, const RunOptions & o
         }
     }
 
-    OsString envline;
-
-    for (const auto & envVar : env) {
-        envline += (envVar.first + L'=' + envVar.second + L'\0');
-    }
+    OsString envline = createWindowsEnvironmentBlock(env);
 
     OsString cmdline = windowsEscape(realProgram.native(), false);
     for (const auto & arg : options.args) {

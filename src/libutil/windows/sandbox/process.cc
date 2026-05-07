@@ -1,5 +1,6 @@
 #include "process.hh"
 
+#include "nix/util/environment-variables.hh"
 #include "nix/util/error.hh"
 #include "nix/util/os-string.hh"
 #include "nix/util/windows-sandbox/desktop.hh"
@@ -178,8 +179,11 @@ std::wstring copyCommandLine(std::wstring_view commandLine)
 
 } // namespace
 
-SpawnedProcess spawnAsBuilder(
-    std::wstring_view commandLine, const std::filesystem::path & workingDirectory, const StdioHandles & stdio)
+static SpawnedProcess spawnAsBuilderImpl(
+    std::wstring_view commandLine,
+    const std::filesystem::path & workingDirectory,
+    const StdioHandles & stdio,
+    const OsStringMap * environment)
 {
     if (commandLine.empty())
         throw Error("windows sandbox process: command line must not be empty");
@@ -228,6 +232,12 @@ SpawnedProcess spawnAsBuilder(
     std::wstring workingDirectoryW = workingDirectory.wstring();
     LPWSTR mutableCommandLineBuffer = mutableCommandLine.data();
     LPCWSTR workingDirectoryPointer = workingDirectoryW.empty() ? nullptr : workingDirectoryW.c_str();
+    OsString environmentBlock;
+    LPVOID environmentPointer = nullptr;
+    if (environment != nullptr) {
+        environmentBlock = createWindowsEnvironmentBlock(*environment);
+        environmentPointer = environmentBlock.data();
+    }
 
     const BOOL createdWithCreateProcessAsUser = CreateProcessAsUserW(
         token.value,
@@ -237,7 +247,7 @@ SpawnedProcess spawnAsBuilder(
         nullptr,
         TRUE,
         kCreateProcessFlags,
-        nullptr,
+        environmentPointer,
         workingDirectoryPointer,
         &startupInfo.StartupInfo,
         &processInfo);
@@ -255,7 +265,7 @@ SpawnedProcess spawnAsBuilder(
                 nullptr,
                 mutableCommandLineBuffer,
                 kCreateProcessFlags,
-                nullptr,
+                environmentPointer,
                 workingDirectoryPointer,
                 &startupInfo.StartupInfo,
                 &processInfo)) {
@@ -273,7 +283,7 @@ SpawnedProcess spawnAsBuilder(
                     nullptr,
                     mutableCommandLineBuffer,
                     CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
-                    nullptr,
+                    environmentPointer,
                     workingDirectoryPointer,
                     &fallbackStartupInfo,
                     &processInfo))
@@ -305,6 +315,21 @@ SpawnedProcess spawnAsBuilder(
     };
 
     return spawned;
+}
+
+SpawnedProcess spawnAsBuilder(
+    std::wstring_view commandLine, const std::filesystem::path & workingDirectory, const StdioHandles & stdio)
+{
+    return spawnAsBuilderImpl(commandLine, workingDirectory, stdio, nullptr);
+}
+
+SpawnedProcess spawnAsBuilder(
+    std::wstring_view commandLine,
+    const std::filesystem::path & workingDirectory,
+    const StdioHandles & stdio,
+    const OsStringMap & environment)
+{
+    return spawnAsBuilderImpl(commandLine, workingDirectory, stdio, &environment);
 }
 
 DWORD waitForProcess(const SpawnedProcess & process)

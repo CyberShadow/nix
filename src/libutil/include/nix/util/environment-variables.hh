@@ -50,6 +50,11 @@ StringMap getEnv();
  * Implementation of missing POSIX function.
  */
 int unsetenv(const char * name);
+
+/**
+ * Create a UTF-16 Windows environment block for process creation.
+ */
+OsString createWindowsEnvironmentBlock(const OsStringMap & env);
 #endif
 
 /**

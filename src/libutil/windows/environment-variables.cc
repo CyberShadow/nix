@@ -1,5 +1,7 @@
 #include "nix/util/environment-variables.hh"
 
+#include "nix/util/error.hh"
+
 #include <processenv.h>
 
 namespace nix {
@@ -81,6 +83,33 @@ int setEnv(const char * name, const char * value)
 int setEnvOs(const OsString & name, const OsString & value)
 {
     return -SetEnvironmentVariableW(name.c_str(), value.c_str());
+}
+
+OsString createWindowsEnvironmentBlock(const OsStringMap & env)
+{
+    OsString block;
+
+    for (const auto & [name, value] : env) {
+        if (name.find(L'\0') != OsString::npos)
+            throw Error("windows environment block: variable name contains embedded NUL");
+        if (value.find(L'\0') != OsString::npos)
+            throw Error("windows environment block: variable value contains embedded NUL");
+        if (!name.starts_with(L'=') && name.find(L'=') != OsString::npos)
+            throw Error("windows environment block: variable name contains '='");
+
+        block += name;
+        block += L'=';
+        block += value;
+        block.push_back(L'\0');
+    }
+
+    if (block.empty())
+        block.push_back(L'\0');
+
+    // The block must always end with a second NUL terminator.
+    block.push_back(L'\0');
+
+    return block;
 }
 
 } // namespace nix
