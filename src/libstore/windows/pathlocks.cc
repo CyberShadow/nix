@@ -69,9 +69,29 @@ bool lockFile(Descriptor desc, LockType lockType, bool wait)
 {
     switch (lockType) {
     case ltNone: {
-        OVERLAPPED ov = {0};
-        if (!UnlockFileEx(desc, 0, 2, 0, &ov))
-            return warnOrThrowWine(GetLastError(), "Failed to unlock file %s", PathFmt(descriptorToPath(desc)));
+        auto unlockByte = [&](DWORD offset) {
+            OVERLAPPED ov = {0};
+            ov.Offset = offset;
+            if (UnlockFileEx(desc, 0, 1, 0, &ov))
+                return true;
+
+            auto lastError = GetLastError();
+            if (lastError == ERROR_NOT_LOCKED)
+                return true;
+            if (lastError == ERROR_SUCCESS) {
+                debug(
+                    "UnlockFileEx failed with ERROR_SUCCESS while unlocking byte %lu of %s (ignored)",
+                    static_cast<unsigned long>(offset),
+                    PathFmt(descriptorToPath(desc)));
+                return true;
+            }
+            return warnOrThrowWine(lastError, "Failed to unlock file %s", PathFmt(descriptorToPath(desc)));
+        };
+
+        if (!unlockByte(0))
+            return false;
+        if (!unlockByte(1))
+            return false;
         return true;
     }
     case ltRead: {
