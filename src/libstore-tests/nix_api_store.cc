@@ -55,8 +55,7 @@ TEST_F(nix_api_util_context, nix_store_get_storedir_default)
 
     // These tests run with a unique storeDir, but not a relocated store.
 #ifdef _WIN32
-    auto expected = (nix::windows::known_folders::getProgramData() / "nix" / "store").string();
-    ASSERT_STREQ(expected.c_str(), str.c_str());
+    ASSERT_STREQ("/nix/store", str.c_str());
 #else
     ASSERT_STREQ(NIX_STORE_DIR, str.c_str());
 #endif

@@ -8,8 +8,12 @@
 #include <gmock/gmock.h>
 
 #include "nix/store/build/derivation-builder.hh"
+#include "nix/store/build/derivation-building-misc.hh"
+#include "nix/store/store-open.hh"
 #include "nix/store/store-api.hh"
+#include "nix/store/local-store.hh"
 #include "nix/util/configuration.hh"
+#include "nix/util/file-system.hh"
 
 #ifdef _WIN32
 #  include "nix/store/build/windows-derivation-builder.hh"
@@ -57,6 +61,15 @@ struct ScopedExperimentalFeatures
     {
         experimentalFeatureSettings.experimentalFeatures.assign(previous);
     }
+};
+
+struct NoopDerivationBuilderCallbacks : DerivationBuilderCallbacks
+{
+    void openLogFile() override {}
+
+    void closeLogFile() override {}
+
+    void childTerminated() override {}
 };
 
 BasicDerivation makeMinimalDerivation()
@@ -110,6 +123,57 @@ TEST(DerivationBuilderFactory, WindowsSupportHelperRejectsRecursiveNixBeforeSpaw
         EXPECT_THAT(what, testing::HasSubstr("recursive-nix"));
         EXPECT_THAT(what, testing::HasSubstr("Windows"));
     }
+}
+
+TEST(DerivationBuilderFactory, WindowsFactoryAcceptsLogicalStoreDirWithNativeRealStoreDir)
+{
+    ScopedExperimentalFeatures features{{Xp::WindowsBuilder}};
+
+    auto tmpDir = createTempDir();
+    AutoDelete delTmpDir(tmpDir, true);
+
+    auto stateDir = tmpDir / "state";
+    auto logDir = tmpDir / "log";
+    auto realStoreDir = tmpDir / "real-store";
+
+    auto storeBase = openStore(
+        "local://",
+        {
+            {"store", "/nix/store"},
+            {"state", stateDir.string()},
+            {"log", logDir.string()},
+            {"real", realStoreDir.string()},
+        });
+    auto store = storeBase.dynamic_pointer_cast<LocalStore>();
+    ASSERT_NE(store, nullptr);
+    ASSERT_EQ(store->storeDir, "/nix/store");
+    ASSERT_NE(store->storeDir, store->config->realStoreDir.get().string());
+
+    auto drv = makeMinimalDerivation();
+    StorePath drvPath{"c015dhfh5l0lp6wxyvdn7bmwhbbr6hr9-windows-builder-test.drv"};
+    BuildResult buildResult;
+    DerivationOptions<StorePath> drvOptions;
+    StorePathSet inputPaths;
+    std::map<std::string, InitialOutput> initialOutputs;
+    BuildMode buildMode = bmNormal;
+    StringSet systemFeatures;
+    DesugaredEnv desugaredEnv;
+
+    DerivationBuilderParams params{
+        .drvPath = drvPath,
+        .buildResult = buildResult,
+        .drv = drv,
+        .drvOptions = drvOptions,
+        .inputPaths = inputPaths,
+        .initialOutputs = initialOutputs,
+        .buildMode = buildMode,
+        .defaultPathsInChroot = {},
+        .systemFeatures = systemFeatures,
+        .desugaredEnv = desugaredEnv,
+    };
+
+    auto builder = makeDerivationBuilder(*store, std::make_unique<NoopDerivationBuilderCallbacks>(), std::move(params));
+    EXPECT_NE(builder, nullptr);
 }
 
 TEST(DerivationBuilderFactory, WindowsDefaultSystemFeaturesExcludeRecursiveNix)

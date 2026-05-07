@@ -48,9 +48,6 @@ DerivationBuilderUnique makeDerivationBuilder(
         // the dedicated nix-builder user remain in effect. Per parent plan Q4.
         useSandbox = params.drv.type().isSandboxed();
 
-    if (store.storeDir != store.config->realStoreDir.get())
-        throw Error("building using a diverted store is not supported on this platform");
-
     return DerivationBuilderUnique(
         new windows::WindowsDerivationBuilder(store, std::move(miscMethods), std::move(params), useSandbox));
 }

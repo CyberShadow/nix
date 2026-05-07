@@ -8,6 +8,7 @@
 #include <boost/unordered/concurrent_flat_map.hpp>
 
 #include <atomic>
+#include <cctype>
 
 #ifndef _WIN32
 #  include <sys/resource.h>
@@ -587,6 +588,24 @@ private:
     std::filesystem::path makeAbsPath(const CanonPath & path);
 };
 
+static bool isWindowsDriveRoot(std::string_view rootName)
+{
+    return rootName.size() == 2 && std::isalpha(static_cast<unsigned char>(rootName[0])) && rootName[1] == ':';
+}
+
+static std::optional<std::filesystem::path> maybeLogicalDriveRootPath(const CanonPath & path)
+{
+    auto it = path.begin();
+    if (it == path.end() || !isWindowsDriveRoot(*it))
+        return std::nullopt;
+
+    std::filesystem::path nativePath = std::filesystem::path{std::string(*it)} / std::filesystem::path{"/"};
+    ++it;
+    for (; it != path.end(); ++it)
+        nativePath /= std::string(*it);
+    return nativePath;
+}
+
 WindowsSourceAccessor::WindowsSourceAccessor(std::filesystem::path && argRoot, bool trackLastModified)
     : PosixSourceAccessorBase(trackLastModified)
     , root(std::move(argRoot))
@@ -602,7 +621,7 @@ WindowsSourceAccessor::WindowsSourceAccessor()
 
 std::filesystem::path WindowsSourceAccessor::makeAbsPath(const CanonPath & path)
 {
-    return root.empty()    ? (std::filesystem::path{path.abs()})
+    return root.empty()    ? (maybeLogicalDriveRootPath(path).value_or(std::filesystem::path{path.abs()}))
            : path.isRoot() ? /* Don't append a slash for the root of the accessor, since
                                 it can be a non-directory (e.g. in the case of `fetchTree
                                 { type = "file" }`). */

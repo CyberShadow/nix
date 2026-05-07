@@ -2,6 +2,9 @@
 
 #include "nix/store/local-fs-store.hh"
 #include "nix/store/globals.hh"
+#ifdef _WIN32
+#  include "nix/util/windows-known-folders.hh"
+#endif
 
 namespace nix {
 
@@ -14,13 +17,23 @@ namespace {
 struct TestLocalFSStoreConfig : LocalFSStoreConfig
 {
     TestLocalFSStoreConfig(const Params & params)
-        : StoreConfig(params, FilePathType::Native)
+        :
+#ifdef _WIN32
+        StoreConfig(params, FilePathType::Unix)
+#else
+        StoreConfig(params, FilePathType::Native)
+#endif
         , LocalFSStoreConfig(params)
     {
     }
 
     TestLocalFSStoreConfig(const std::filesystem::path & path, const Params & params)
-        : StoreConfig(params, FilePathType::Native)
+        :
+#ifdef _WIN32
+        StoreConfig(params, FilePathType::Unix)
+#else
+        StoreConfig(params, FilePathType::Native)
+#endif
         , LocalFSStoreConfig(path, params)
     {
     }
@@ -68,5 +81,20 @@ TEST(LocalFSStoreConfig, getStateDir_explicitSetting)
     TestLocalFSStoreConfig config{{{"state", stateDir.string()}}};
     EXPECT_EQ(config.getStateDir(), stateDir);
 }
+
+#ifdef _WIN32
+TEST(LocalFSStoreConfig, realStoreDir_defaultIsNativeProgramDataPath)
+{
+    TestLocalFSStoreConfig config{{}};
+    EXPECT_EQ(config.realStoreDir.get(), windows::known_folders::getProgramData() / "nix" / "store");
+}
+
+TEST(LocalFSStoreConfig, realStoreDir_explicitSettingIsPreserved)
+{
+    auto realStoreDir = windows::known_folders::getProgramData() / "nix" / "custom-store";
+    TestLocalFSStoreConfig config{{{"real", realStoreDir.string()}}};
+    EXPECT_EQ(config.realStoreDir.get(), realStoreDir);
+}
+#endif
 
 } // namespace nix

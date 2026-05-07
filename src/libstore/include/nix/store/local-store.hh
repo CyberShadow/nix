@@ -86,7 +86,12 @@ struct LocalStoreConfig : std::enable_shared_from_this<LocalStoreConfig>,
                           virtual LocalBuildStoreConfig
 {
     LocalStoreConfig(const Params & params)
-        : StoreConfig(params, FilePathType::Native)
+        :
+#ifdef _WIN32
+        StoreConfig(params, FilePathType::Unix)
+#else
+        StoreConfig(params, FilePathType::Native)
+#endif
         , LocalFSStoreConfig(params)
     {
     }

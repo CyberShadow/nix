@@ -3,7 +3,54 @@
 #include "nix/util/mounted-source-accessor.hh"
 #include "nix/fetchers/fetch-to-store.hh"
 
+#include <cctype>
+#include <vector>
+
 namespace nix {
+
+namespace {
+
+#ifdef _WIN32
+static bool isWindowsDriveRoot(std::string_view rootName)
+{
+    return rootName.size() == 2 && std::isalpha(static_cast<unsigned char>(rootName[0])) && rootName[1] == ':';
+}
+
+static std::string stripWindowsExtendedPrefix(std::string_view path)
+{
+    if (path.size() >= 7 && (path.starts_with("\\\\?\\") || path.starts_with("//?/"))
+        && std::isalpha(static_cast<unsigned char>(path[4])) && path[5] == ':' && (path[6] == '\\' || path[6] == '/'))
+        return std::string(path.substr(4));
+    return std::string(path);
+}
+#endif
+
+static CanonPath rootPathToCanonical(std::string_view path)
+{
+#ifdef _WIN32
+    auto nativePath = absPath(std::filesystem::path{stripWindowsExtendedPrefix(path)});
+#else
+    auto nativePath = absPath(std::filesystem::path{std::string(path)});
+#endif
+
+#ifdef _WIN32
+    auto rootName = nativePath.root_name().string();
+    if (isWindowsDriveRoot(rootName)) {
+        std::vector<std::string> logicalPath;
+        logicalPath.emplace_back(std::move(rootName));
+        for (const auto & component : nativePath.relative_path()) {
+            auto segment = component.string();
+            if (!segment.empty())
+                logicalPath.emplace_back(std::move(segment));
+        }
+        return CanonPath(logicalPath);
+    }
+#endif
+
+    return CanonPath(nativePath.string());
+}
+
+} // namespace
 
 SourcePath EvalState::rootPath(CanonPath path)
 {
@@ -14,7 +61,7 @@ SourcePath EvalState::rootPath(std::string_view path)
 {
     /* FIXME: Move this out of EvalState, since it's using native
        std::filesystem::path and current working directory. */
-    return {rootFS, CanonPath(absPath(path).string())};
+    return {rootFS, rootPathToCanonical(path)};
 }
 
 SourcePath EvalState::storePath(const StorePath & path)

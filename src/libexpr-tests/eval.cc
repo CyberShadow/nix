@@ -174,6 +174,20 @@ TEST_F(EvalStateTest, getBuiltin_fail)
     ASSERT_THROW(state.getBuiltin("nonexistent"), EvalError);
 }
 
+#ifdef _WIN32
+TEST_F(EvalStateTest, rootPathMapsNativeWindowsPathToLogicalPath)
+{
+    auto sourcePath = state.rootPath(R"(C:\work\file.nix)");
+    EXPECT_EQ(sourcePath.path.abs(), "/C:/work/file.nix");
+
+    auto sourcePathSlash = state.rootPath("C:/work/file.nix");
+    EXPECT_EQ(sourcePathSlash.path.abs(), "/C:/work/file.nix");
+
+    auto sourcePathExtended = state.rootPath(R"(\\?\C:\work\file.nix)");
+    EXPECT_EQ(sourcePathExtended.path.abs(), "/C:/work/file.nix");
+}
+#endif
+
 class PureEvalTest : public LibExprTest
 {
 public:

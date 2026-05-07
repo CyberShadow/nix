@@ -10,7 +10,12 @@ void LocalFSStoreConfig::anchor() {}
 void LocalFSStore::anchor() {}
 
 LocalFSStoreConfig::LocalFSStoreConfig(const std::filesystem::path & rootDir, const Params & params)
-    : StoreConfig(params, FilePathType::Native)
+    :
+#ifdef _WIN32
+    StoreConfig(params, FilePathType::Unix)
+#else
+    StoreConfig(params, FilePathType::Native)
+#endif
     /* Default `?root` from `rootDir` if non set
      * NOTE: We would like to just do rootDir.set(...), which would take care of
      * all normalization and error checking for us. Unfortunately we cannot do

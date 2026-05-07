@@ -65,7 +65,12 @@ void LocalStore::anchor() {}
 void GcStore::anchor() {}
 
 LocalStoreConfig::LocalStoreConfig(const std::filesystem::path & path, const Params & params)
-    : StoreConfig(params, FilePathType::Native)
+    :
+#ifdef _WIN32
+    StoreConfig(params, FilePathType::Unix)
+#else
+    StoreConfig(params, FilePathType::Native)
+#endif
     , LocalFSStoreConfig(path, params)
 {
 }

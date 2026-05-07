@@ -5,6 +5,10 @@
 #include "nix/store/gc-store.hh"
 #include "nix/store/log-store.hh"
 
+#ifdef _WIN32
+#  include "nix/util/windows-known-folders.hh"
+#endif
+
 namespace nix {
 
 struct LocalFSStoreConfig : virtual StoreConfig
@@ -25,7 +29,12 @@ private:
 
 public:
     LocalFSStoreConfig(const Params & params)
-        : StoreConfig(params, FilePathType::Native)
+        :
+#ifdef _WIN32
+        StoreConfig(params, FilePathType::Unix)
+#else
+        StoreConfig(params, FilePathType::Native)
+#endif
     {
     }
 
@@ -64,12 +73,20 @@ public:
 
     Setting<AbsolutePath> realStoreDir{
         this,
-        rootDir.get() ? *rootDir.get() / "nix" / "store" : std::filesystem::path{storeDir},
+        [&]() -> AbsolutePath {
+            if (rootDir.get())
+                return AbsolutePath{*rootDir.get() / "nix" / "store"};
+#ifdef _WIN32
+            return AbsolutePath{windows::known_folders::getProgramData() / "nix" / "store"};
+#else
+            return AbsolutePath{std::filesystem::path{storeDir}};
+#endif
+        }(),
         "real",
         R"(
           Physical path of the Nix store.
 
-          Defaults to [`store`](#store-setting-store) when [`root`](#store-setting-root) is not set.
+          Defaults to [`store`](#store-setting-store) on Unix and `%PROGRAMDATA%\nix\store` on Windows when [`root`](#store-setting-root) is not set.
         )",
     };
 

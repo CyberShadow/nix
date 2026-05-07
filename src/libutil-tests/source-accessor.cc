@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include <rapidcheck/gtest.h>
+#include <vector>
 
 namespace nix {
 
@@ -172,6 +173,31 @@ TEST(FSSourceAccessor, ambientRootWorksOnWindows)
     auto accessor = getFSSourceAccessor();
     EXPECT_TRUE(accessor->pathExists(CanonPath::root));
     EXPECT_TRUE(accessor->maybeLstat(CanonPath::root).has_value());
+}
+
+TEST_F(FSSourceAccessorTest, ambientRootReadsLogicalDrivePathOnWindows)
+{
+#ifndef _WIN32
+    GTEST_SKIP() << "Windows-only logical drive path coverage";
+#endif
+    auto filePath = tmpDir / "ambient-logical-drive.txt";
+    writeFile(filePath, "hello from windows logical path");
+
+    auto nativePath = absPath(filePath);
+    auto rootName = nativePath.root_name().string();
+    if (rootName.rfind("\\\\?\\", 0) == 0)
+        rootName = rootName.substr(4);
+    ASSERT_EQ(rootName.size(), 2);
+    ASSERT_EQ(rootName[1], ':');
+
+    std::vector<std::string> logicalComponents{rootName};
+    for (const auto & component : nativePath.relative_path())
+        logicalComponents.emplace_back(component.string());
+    CanonPath logicalPath(logicalComponents);
+
+    auto accessor = getFSSourceAccessor();
+    EXPECT_TRUE(accessor->pathExists(logicalPath));
+    EXPECT_EQ(accessor->readFile(logicalPath), "hello from windows logical path");
 }
 
 /* ----------------------------------------------------------------------------
