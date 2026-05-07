@@ -148,6 +148,9 @@ static void main_nix_build(int argc, char ** argv)
     AutoDelete tmpDir(createTempDir("", myName));
 
     std::string outLink = "./result";
+#ifdef _WIN32
+    bool createOutLink = true;
+#endif
 
     // List of environment variables kept for --pure
     StringSet keepVars{
@@ -221,7 +224,11 @@ static void main_nix_build(int argc, char ** argv)
             ; // obsolete
 
         else if (*arg == "--no-out-link" || *arg == "--no-link")
+#ifdef _WIN32
+            createOutLink = false;
+#else
             outLink = (tmpDir.path() / "result").string();
+#endif
 
         else if (*arg == "--attr" || *arg == "-A")
             attrPaths.push_back(getArg(*arg, arg, end));
@@ -229,8 +236,12 @@ static void main_nix_build(int argc, char ** argv)
         else if (*arg == "--drv-link")
             getArg(*arg, arg, end); // obsolete
 
-        else if (*arg == "--out-link" || *arg == "-o")
+        else if (*arg == "--out-link" || *arg == "-o") {
             outLink = getArg(*arg, arg, end);
+#ifdef _WIN32
+            createOutLink = true;
+#endif
+        }
 
         else if (*arg == "--dry-run")
             dryRun = true;
@@ -730,10 +741,21 @@ static void main_nix_build(int argc, char ** argv)
             auto outputPath = *outPath;
 
             if (auto store2 = store.dynamic_pointer_cast<LocalFSStore>()) {
+#ifdef _WIN32
+                if (createOutLink) {
+                    std::string symlink = drvPrefix;
+                    if (outputName != "out")
+                        symlink += "-" + outputName;
+                    throw Error(
+                        "legacy nix-build out links are not supported on Windows; use --no-out-link (requested: '%s')",
+                        absPath(symlink).string());
+                }
+#else
                 std::string symlink = drvPrefix;
                 if (outputName != "out")
                     symlink += "-" + outputName;
                 store2->addPermRoot(outputPath, absPath(symlink));
+#endif
             }
 
             outPaths.push_back(outputPath);
