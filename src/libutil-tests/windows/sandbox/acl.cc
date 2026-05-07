@@ -39,7 +39,7 @@ std::vector<std::byte> captureDaclBytes(const std::filesystem::path & path)
     return descriptor;
 }
 
-}
+} // namespace
 
 TEST(WindowsSandboxAcl, GrantAndRevert)
 {
@@ -58,8 +58,8 @@ TEST(WindowsSandboxAcl, GrantAndRevert)
         auto removeBuilder = Finally([&]() { users::removeBuilderUser(); });
 
         const auto testPath = std::filesystem::temp_directory_path()
-            / (std::string("nix-sandbox-acl-") + std::to_string(GetCurrentProcessId()) + "-"
-               + std::to_string(GetTickCount64()));
+                              / (std::string("nix-sandbox-acl-") + std::to_string(GetCurrentProcessId()) + "-"
+                                 + std::to_string(GetTickCount64()));
         std::filesystem::create_directory(testPath);
         auto removeTempDir = Finally([&]() { std::filesystem::remove_all(testPath); });
 

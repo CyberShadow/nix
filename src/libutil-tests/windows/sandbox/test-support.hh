@@ -3,10 +3,10 @@
 
 #ifdef _WIN32
 
-#include "nix/util/error.hh"
+#  include "nix/util/error.hh"
 
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#  define WIN32_LEAN_AND_MEAN
+#  include <windows.h>
 
 namespace nix::windows::sandbox::test_support {
 

@@ -13,19 +13,15 @@
 #include <accctrl.h>
 #include <sddl.h>
 
-namespace nix::windows::sandbox::desktop
-{
+namespace nix::windows::sandbox::desktop {
 
 namespace {
 
-constexpr DWORD kWindowStationGrantMask =
-    WINSTA_ACCESSCLIPBOARD | WINSTA_ACCESSGLOBALATOMS | WINSTA_CREATEDESKTOP | WINSTA_EXITWINDOWS
-    | WINSTA_READATTRIBUTES | WINSTA_READSCREEN | WINSTA_WRITEATTRIBUTES | DELETE | READ_CONTROL | WRITE_DAC
-    | WRITE_OWNER;
-constexpr DWORD kDesktopGrantMask =
-    DESKTOP_CREATEMENU | DESKTOP_CREATEWINDOW | DESKTOP_ENUMERATE | DESKTOP_HOOKCONTROL | DESKTOP_JOURNALPLAYBACK
-    | DESKTOP_JOURNALRECORD | DESKTOP_READOBJECTS | DESKTOP_SWITCHDESKTOP | DESKTOP_WRITEOBJECTS | DELETE
-    | READ_CONTROL | WRITE_DAC | WRITE_OWNER;
+// Minimum launch rights from the Win32 window-station/desktop references.
+constexpr DWORD kWindowStationGrantMask = WINSTA_ACCESSCLIPBOARD | WINSTA_ACCESSGLOBALATOMS | WINSTA_CREATEDESKTOP
+                                          | WINSTA_EXITWINDOWS | WINSTA_READATTRIBUTES | STANDARD_RIGHTS_REQUIRED;
+constexpr DWORD kDesktopGrantMask = DESKTOP_CREATEMENU | DESKTOP_CREATEWINDOW | DESKTOP_ENUMERATE | DESKTOP_HOOKCONTROL
+                                    | DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS | STANDARD_RIGHTS_REQUIRED;
 constexpr DWORD kDesktopOpenMask = READ_CONTROL | WRITE_DAC | DESKTOP_READOBJECTS;
 
 struct LocalSid
@@ -74,14 +70,7 @@ void grantWindowObjectAccess(HANDLE object, PSID sid, DWORD accessMask, std::str
     PACL oldDacl = nullptr;
     PSECURITY_DESCRIPTOR descriptor = nullptr;
     const DWORD getResult = GetSecurityInfo(
-        object,
-        SE_WINDOW_OBJECT,
-        DACL_SECURITY_INFORMATION,
-        nullptr,
-        nullptr,
-        &oldDacl,
-        nullptr,
-        &descriptor);
+        object, SE_WINDOW_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &oldDacl, nullptr, &descriptor);
     if (getResult != ERROR_SUCCESS)
         throwDesktopError(getResult, operationLabel);
 
@@ -103,13 +92,13 @@ void grantWindowObjectAccess(HANDLE object, PSID sid, DWORD accessMask, std::str
     if (setEntriesResult != ERROR_SUCCESS)
         throwDesktopError(setEntriesResult, "SetEntriesInAclW");
 
-    const DWORD setSecurityResult = SetSecurityInfo(
-        object, SE_WINDOW_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, newDacl.acl, nullptr);
+    const DWORD setSecurityResult =
+        SetSecurityInfo(object, SE_WINDOW_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, newDacl.acl, nullptr);
     if (setSecurityResult != ERROR_SUCCESS)
         throwDesktopError(setSecurityResult, "SetSecurityInfo");
 }
 
-}
+} // namespace
 
 void grantDefaultDesktopAccess(std::wstring_view sidString)
 {
@@ -123,9 +112,7 @@ void grantDefaultDesktopAccess(std::wstring_view sidString)
     HDESK desktopHandle = OpenDesktopW(L"default", 0, FALSE, kDesktopOpenMask);
     if (!desktopHandle)
         throw windows::WinError("windows sandbox desktop: OpenDesktopW(default)");
-    auto closeDesktop = Finally([&]() {
-        CloseDesktop(desktopHandle);
-    });
+    auto closeDesktop = Finally([&]() { CloseDesktop(desktopHandle); });
 
     grantWindowObjectAccess(desktopHandle, sid.get(), kDesktopGrantMask, "GetSecurityInfo(default desktop)");
 }

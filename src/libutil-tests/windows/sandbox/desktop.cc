@@ -42,6 +42,9 @@ TEST(WindowsSandboxDesktop, GrantDefaultDesktopAccess)
         if (!GetProcessHandleCount(GetCurrentProcess(), &afterCount))
             throw nix::windows::WinError("GetProcessHandleCount(after)");
 
+        EXPECT_LE(afterCount, beforeCount + 10)
+            << "desktop ACL grant left persistent handle growth: before=" << beforeCount
+            << ", afterSecond=" << afterCount;
         EXPECT_LE(afterCount, afterFirstCount + 2)
             << "desktop ACL grant appears to leak handles across repeated calls: before=" << beforeCount
             << ", afterFirst=" << afterFirstCount << ", afterSecond=" << afterCount;

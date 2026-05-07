@@ -11,8 +11,7 @@
 #include <aclapi.h>
 #include <sddl.h>
 
-namespace nix::windows::sandbox::acl
-{
+namespace nix::windows::sandbox::acl {
 
 namespace {
 
@@ -22,7 +21,8 @@ struct LocalSid
     {
         std::wstring sidValue(sidString);
         if (!ConvertStringSidToSidW(sidValue.c_str(), &sid))
-            throw windows::WinError("windows sandbox acl: ConvertStringSidToSidW(%1%) failed", os_string_to_string(sidString));
+            throw windows::WinError(
+                "windows sandbox acl: ConvertStringSidToSidW(%1%) failed", os_string_to_string(sidString));
     }
 
     ~LocalSid()
@@ -58,8 +58,7 @@ std::wstring toWidePath(const std::filesystem::path & path)
 
 [[noreturn]] void throwWindowsAclError(DWORD errorCode, const std::filesystem::path & path, std::string_view operation)
 {
-    throw windows::WinError(
-        errorCode, "windows sandbox acl: %1% failed for %2%", operation, path.generic_string());
+    throw windows::WinError(errorCode, "windows sandbox acl: %1% failed for %2%", operation, path.generic_string());
 }
 
 std::vector<std::byte> capturePathDaclDescriptor(const std::filesystem::path & path)
@@ -72,8 +71,7 @@ std::vector<std::byte> capturePathDaclDescriptor(const std::filesystem::path & p
             throwWindowsAclError(errorCode, path, "GetFileSecurityW preflight");
     }
     if (lengthNeeded == 0)
-        throw Error(
-            "windows sandbox acl: GetFileSecurityW returned empty descriptor for %1%", path.generic_string());
+        throw Error("windows sandbox acl: GetFileSecurityW returned empty descriptor for %1%", path.generic_string());
 
     std::vector<std::byte> securityDescriptor(lengthNeeded);
     if (!GetFileSecurityW(
@@ -108,7 +106,12 @@ PACL getSavedDacl(const SavedAcl & saved)
     return dacl;
 }
 
-SavedAcl mutatePathAcl(std::wstring_view sidString, const std::filesystem::path & path, DWORD accessMask, DWORD accessMode, DWORD inheritance)
+SavedAcl mutatePathAcl(
+    std::wstring_view sidString,
+    const std::filesystem::path & path,
+    DWORD accessMask,
+    DWORD accessMode,
+    DWORD inheritance)
 {
     LocalSid sid(sidString);
     SavedAcl saved{
@@ -139,7 +142,7 @@ SavedAcl mutatePathAcl(std::wstring_view sidString, const std::filesystem::path 
     return saved;
 }
 
-}
+} // namespace
 
 SavedAcl
 grantSidPathAccess(std::wstring_view sidString, const std::filesystem::path & path, DWORD accessMask, bool inherit)
@@ -150,11 +153,9 @@ grantSidPathAccess(std::wstring_view sidString, const std::filesystem::path & pa
 
 SavedAcl denySidPathWrite(std::wstring_view sidString, const std::filesystem::path & path)
 {
-    constexpr DWORD denyMask =
-        FILE_GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA | FILE_WRITE_ATTRIBUTES
-        | GENERIC_WRITE | DELETE | FILE_DELETE_CHILD;
-    return mutatePathAcl(
-        sidString, path, denyMask, DENY_ACCESS, OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE);
+    constexpr DWORD denyMask = FILE_GENERIC_WRITE | FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_EA
+                               | FILE_WRITE_ATTRIBUTES | GENERIC_WRITE | DELETE | FILE_DELETE_CHILD;
+    return mutatePathAcl(sidString, path, denyMask, DENY_ACCESS, OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE);
 }
 
 void revertAcl(const SavedAcl & saved)

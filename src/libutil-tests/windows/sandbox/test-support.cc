@@ -2,7 +2,7 @@
 
 #ifdef _WIN32
 
-#include <gtest/gtest.h>
+#  include <gtest/gtest.h>
 
 namespace nix::windows::sandbox::test_support {
 
@@ -20,8 +20,7 @@ ScopedUsersTestMutex::ScopedUsersTestMutex()
             throw nix::windows::WinError("WaitForSingleObject(Local\\NixWindowsSandboxUsersTestMutex)");
         if (!closeOk)
             throw nix::windows::WinError("CloseHandle(Local\\NixWindowsSandboxUsersTestMutex)");
-        throw nix::Error(
-            "unexpected WaitForSingleObject result while locking users test mutex: %1%", waitResult);
+        throw nix::Error("unexpected WaitForSingleObject result while locking users test mutex: %1%", waitResult);
     }
 }
 
