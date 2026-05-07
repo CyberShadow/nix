@@ -155,6 +155,11 @@ std::filesystem::path Store::followLinksToStore(std::string_view _path) const
 
 StorePath Store::followLinksToStorePath(std::string_view path) const
 {
+    if (isInStore(path)) {
+        auto [storePath, subPath] = toStorePath(path);
+        if (subPath == CanonPath::root)
+            return storePath;
+    }
     return toStorePath(followLinksToStore(path).string()).first;
 }
 

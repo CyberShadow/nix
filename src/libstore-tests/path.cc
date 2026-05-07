@@ -86,6 +86,38 @@ TEST_DO_PARSE(triple_dot, "...")
 
 #undef TEST_DO_PARSE
 
+TEST_F(StorePathTest, followLinksToStorePath_roundTripsLogicalStorePath)
+{
+    auto p = store->parseStorePath(STORE_DIR HASH_PART "-foo.drv");
+    auto logicalPath = store->printStorePath(p);
+    EXPECT_EQ(store->followLinksToStorePath(logicalPath), p);
+}
+
+#ifndef _WIN32
+TEST_F(StorePathTest, followLinksToStorePath_canonicalizesDotDotInsideStorePrefix)
+{
+    auto first = store->parseStorePath(STORE_DIR HASH_PART "-foo.drv");
+    auto second = store->parseStorePath(STORE_DIR HASH_PART "-bar.drv");
+
+    auto secondPath = store->printStorePath(second);
+    auto secondBaseName = secondPath.substr(store->storeDir.size() + 1);
+    auto tricky = store->printStorePath(first) + "/../" + secondBaseName;
+
+    EXPECT_EQ(store->followLinksToStorePath(tricky), second);
+}
+#endif
+
+#ifdef _WIN32
+TEST_F(StorePathTest, followLinksToStorePath_windowsLiteralLogicalDrvPath)
+{
+    std::string logicalPath = STORE_DIR HASH_PART "-foo.drv";
+    EXPECT_EQ(logicalPath.find(':'), std::string::npos);
+
+    auto expected = store->parseStorePath(logicalPath);
+    EXPECT_EQ(store->followLinksToStorePath(logicalPath), expected);
+}
+#endif
+
 #ifndef COVERAGE
 
 RC_GTEST_FIXTURE_PROP(StorePathTest, prop_regex_accept, (const StorePath & p))
