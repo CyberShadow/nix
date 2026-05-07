@@ -8,7 +8,6 @@ namespace nix::windows::sandbox::setup {
 struct SetupState
 {
     users::BuilderIdentity identity;
-    bool firewallVerified;
 };
 
 SetupState ensureSandboxSetup();

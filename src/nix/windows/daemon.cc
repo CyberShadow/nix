@@ -407,7 +407,7 @@ void installService(bool devMode)
     printInfo("service executable: %s", os_string_to_string(executablePath));
     printInfo("setup account: %s", os_string_to_string(setupState.identity.accountName));
     printInfo("setup account SID: %s", os_string_to_string(setupState.identity.sidString));
-    printInfo("firewall rule verified: %s", setupState.firewallVerified ? "true" : "false");
+    printInfo("firewall rule: per-build only");
 }
 
 void uninstallService()

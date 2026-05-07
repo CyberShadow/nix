@@ -46,9 +46,9 @@ TEST(WindowsSandboxSetup, EnsureCleanupIdempotent)
         EXPECT_EQ(second.identity.accountName, L"nix-builder");
         EXPECT_EQ(first.identity.sidString, second.identity.sidString);
         EXPECT_EQ(first.identity.sid, second.identity.sid);
-        EXPECT_TRUE(first.firewallVerified);
-        EXPECT_TRUE(second.firewallVerified);
 
+        EXPECT_FALSE(firewall::verifyNixBuilderFirewallRule(first.identity.sidString));
+        firewall::installNixBuilderFirewallRule(first.identity.sidString);
         EXPECT_TRUE(firewall::verifyNixBuilderFirewallRule(first.identity.sidString));
 
         setup::cleanupSandboxSetup();

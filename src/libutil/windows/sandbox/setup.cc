@@ -10,12 +10,9 @@ namespace nix::windows::sandbox::setup {
 SetupState ensureSandboxSetup()
 {
     const auto identity = users::ensureBuilderUser();
-    firewall::installNixBuilderFirewallRule(identity.sidString);
-    const bool firewallVerified = firewall::verifyNixBuilderFirewallRule(identity.sidString);
 
     return SetupState{
         .identity = identity,
-        .firewallVerified = firewallVerified,
     };
 }
 
