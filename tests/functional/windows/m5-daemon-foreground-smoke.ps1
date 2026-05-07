@@ -1,0 +1,110 @@
+param(
+  [string]$NixBinDir = 'nix-current\bin'
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+Set-Location -Path $PSScriptRoot
+
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  throw 'This smoke must run from an elevated (Administrator) PowerShell session.'
+}
+
+$bin = $NixBinDir
+if (-not (Test-Path $bin)) {
+  throw "Nix bin path not found: $bin"
+}
+
+$nixBuildExe = Join-Path $bin 'nix-build.exe'
+if (-not (Test-Path $nixBuildExe)) {
+  throw "nix-build.exe not found at $nixBuildExe"
+}
+
+$daemonExeCandidates = @(
+  (Join-Path $bin 'nix-daemon-windows.exe'),
+  (Join-Path $bin 'nix-daemon.exe')
+)
+$daemonExe = $daemonExeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $daemonExe) {
+  throw "Could not find daemon binary. Checked: $($daemonExeCandidates -join ', ')"
+}
+
+$runId = "{0}-{1}" -f ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()), ([Guid]::NewGuid().ToString('N').Substring(0, 8))
+$exprPath = Join-Path $PSScriptRoot "m5-daemon-foreground-$runId.nix"
+
+$expr = @'
+derivation {
+  name = "m5-daemon-foreground-__RUN_ID__";
+  system = builtins.currentSystem;
+  builder = "C:\\Windows\\System32\\cmd.exe";
+  args = [ "/D" "/Q" "/C" "echo hi>%out%" ];
+}
+'@
+$expr = $expr -replace '__RUN_ID__', $runId
+Set-Content -LiteralPath $exprPath -Value $expr -Encoding Ascii
+
+$daemonArgs = @('--service-main', '--foreground')
+Write-Host "=== Start foreground daemon ==="
+Write-Host ("CMD: {0} {1}" -f $daemonExe, ($daemonArgs -join ' '))
+$daemonProcess = Start-Process -FilePath $daemonExe -ArgumentList $daemonArgs -PassThru -WindowStyle Hidden
+
+try {
+  $pipeReady = $false
+  for ($i = 0; $i -lt 60; $i++) {
+    if (Test-Path '\\.\pipe\nix-daemon') {
+      $pipeReady = $true
+      break
+    }
+    Start-Sleep -Seconds 1
+  }
+  if (-not $pipeReady) {
+    throw 'Named pipe \\.\pipe\nix-daemon did not appear within 60 seconds.'
+  }
+
+  Write-Host "=== Build through daemon ==="
+  $oldRemote = $env:NIX_REMOTE
+  try {
+    $env:NIX_REMOTE = 'daemon'
+    $output = & $nixBuildExe '--extra-experimental-features' 'windows-builder' '--no-out-link' $exprPath 2>&1 | Out-String
+    $exitCode = $LASTEXITCODE
+    Write-Host "EXIT=$exitCode"
+    Write-Host $output
+    if ($exitCode -ne 0) {
+      throw "nix-build failed with exit code $exitCode"
+    }
+
+    $lines = ($output -split "`r?`n") | Where-Object { $_.Trim().Length -gt 0 }
+    $outPath = $lines[-1].Trim()
+    if (-not (Test-Path $outPath)) {
+      if ($outPath -like '/nix/store/*') {
+        $outPath = ($outPath -replace '^/nix/store', 'C:\ProgramData\nix\store').Replace('/', '\')
+      }
+    }
+    if (-not (Test-Path $outPath)) {
+      throw "Could not resolve output path from build output: $outPath"
+    }
+
+    $content = Get-Content -LiteralPath $outPath -Raw
+    if ($content -notmatch 'hi') {
+      throw "Unexpected build output content: $content"
+    }
+    Write-Host "ASSERT: build output contains hi"
+  }
+  finally {
+    $env:NIX_REMOTE = $oldRemote
+  }
+}
+finally {
+  Write-Host "=== Stop foreground daemon ==="
+  if (-not $daemonProcess.HasExited) {
+    Stop-Process -Id $daemonProcess.Id
+  }
+  $daemonProcess.WaitForExit(15000) | Out-Null
+  if (-not $daemonProcess.HasExited) {
+    throw "foreground daemon did not exit (pid=$($daemonProcess.Id))"
+  }
+  Remove-Item -LiteralPath $exprPath -Force -ErrorAction SilentlyContinue
+}
+
+Write-Host 'M5 daemon foreground smoke passed.'
