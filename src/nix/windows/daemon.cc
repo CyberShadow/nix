@@ -12,7 +12,6 @@
 #include "nix/util/logging.hh"
 
 #include <sddl.h>
-#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -33,10 +32,10 @@ static SERVICE_STATUS serviceStatus = {
 };
 static DWORD serviceCheckpoint = 1;
 
-struct ActivePipes
+struct ActiveWorkers
 {
     std::mutex mutex;
-    std::vector<Descriptor> handles;
+    std::vector<HANDLE> handles;
 
     void add(Descriptor handle)
     {
@@ -44,21 +43,15 @@ struct ActivePipes
         handles.push_back(handle);
     }
 
-    void remove(Descriptor handle)
+    void cancelBlockingIo()
     {
-        std::lock_guard lock(mutex);
-        handles.erase(std::remove(handles.begin(), handles.end(), handle), handles.end());
-    }
-
-    void closeAll()
-    {
-        std::vector<Descriptor> snapshot;
+        std::vector<HANDLE> snapshot;
         {
             std::lock_guard lock(mutex);
             snapshot = handles;
         }
         for (auto handle : snapshot)
-            CloseHandle(handle);
+            CancelSynchronousIo(handle);
     }
 };
 
@@ -97,7 +90,7 @@ AutoCloseFD createNamedPipeListener()
 
     auto pipe = AutoCloseFD(CreateNamedPipeW(
         kWindowsDaemonPipe,
-        PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+        PIPE_ACCESS_DUPLEX,
         PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
         PIPE_UNLIMITED_INSTANCES,
         1 << 16,
@@ -109,41 +102,33 @@ AutoCloseFD createNamedPipeListener()
     return pipe;
 }
 
+void pokeDaemonPipeListener() noexcept
+{
+    auto pokeClient = AutoCloseFD(CreateFileW(
+        kWindowsDaemonPipe, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (!pokeClient) {
+        auto error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PIPE_BUSY || error == ERROR_PIPE_NOT_CONNECTED)
+            return;
+    }
+}
+
 bool waitForPipeConnection(Descriptor listener, Descriptor stopEvent)
 {
-    AutoCloseFD connectEvent(CreateEventW(nullptr, TRUE, FALSE, nullptr));
-    if (!connectEvent)
-        throw windows::WinError("CreateEventW");
+    if (WaitForSingleObject(stopEvent, 0) == WAIT_OBJECT_0)
+        return false;
 
-    OVERLAPPED overlapped{};
-    overlapped.hEvent = connectEvent.get();
-
-    bool pending = true;
-    if (!ConnectNamedPipe(listener, &overlapped)) {
+    if (!ConnectNamedPipe(listener, nullptr)) {
         auto error = GetLastError();
-        if (error == ERROR_PIPE_CONNECTED) {
-            SetEvent(connectEvent.get());
-            pending = false;
-        } else if (error != ERROR_IO_PENDING)
+        if (error == ERROR_PIPE_CONNECTED)
+            return true;
+        if (error == ERROR_NO_DATA && WaitForSingleObject(stopEvent, 0) == WAIT_OBJECT_0)
+            return false;
+        if (error != ERROR_OPERATION_ABORTED)
             throw windows::WinError(error, "ConnectNamedPipe(\\\\.\\pipe\\nix-daemon)");
-    } else
-        pending = false;
-
-    if (!pending)
-        return true;
-
-    HANDLE waitHandles[] = {stopEvent, connectEvent.get()};
-    auto waitResult = WaitForMultipleObjects(2, waitHandles, FALSE, INFINITE);
-    if (waitResult == WAIT_OBJECT_0) {
-        CancelIoEx(listener, &overlapped);
         return false;
     }
-    if (waitResult != WAIT_OBJECT_0 + 1)
-        throw windows::WinError("WaitForMultipleObjects");
 
-    DWORD transferred = 0;
-    if (!GetOverlappedResult(listener, &overlapped, &transferred, FALSE))
-        throw windows::WinError("GetOverlappedResult(ConnectNamedPipe)");
     return true;
 }
 
@@ -165,21 +150,24 @@ void processClientConnection(AutoCloseFD && pipe, ref<const StoreConfig> storeCo
 
 void runPipeDaemonLoop(ref<const StoreConfig> storeConfig, Descriptor stopEvent)
 {
-    ActivePipes activePipes;
+    ActiveWorkers activeWorkers;
     std::vector<std::jthread> workers;
 
     while (WaitForSingleObject(stopEvent, 0) == WAIT_TIMEOUT) {
         auto listener = createNamedPipeListener();
         if (!waitForPipeConnection(listener.get(), stopEvent))
             break;
-        activePipes.add(listener.get());
-        workers.emplace_back([pipe = std::move(listener), storeConfig, &activePipes]() mutable {
-            Finally unregisterPipe([&]() { activePipes.remove(pipe.get()); });
+        if (WaitForSingleObject(stopEvent, 0) == WAIT_OBJECT_0) {
+            DisconnectNamedPipe(listener.get());
+            break;
+        }
+        workers.emplace_back([pipe = std::move(listener), storeConfig]() mutable {
             processClientConnection(std::move(pipe), storeConfig);
         });
+        activeWorkers.add(workers.back().native_handle());
     }
 
-    activePipes.closeAll();
+    activeWorkers.cancelBlockingIo();
     workers.clear();
 }
 
@@ -190,8 +178,10 @@ BOOL WINAPI foregroundControlHandler(DWORD control)
     case CTRL_BREAK_EVENT:
     case CTRL_CLOSE_EVENT:
     case CTRL_SHUTDOWN_EVENT:
-        if (auto stop = foregroundStopEvent.load())
+        if (auto stop = foregroundStopEvent.load()) {
             SetEvent(stop);
+            pokeDaemonPipeListener();
+        }
         return TRUE;
     default:
         return FALSE;
@@ -223,6 +213,7 @@ void WINAPI serviceControlHandler(DWORD control)
             // We can still continue stopping.
         }
         SetEvent(stop);
+        pokeDaemonPipeListener();
     }
 }
 
