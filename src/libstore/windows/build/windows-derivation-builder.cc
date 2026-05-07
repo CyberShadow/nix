@@ -87,9 +87,7 @@ bool isFlatFileOutput(const DerivationOutput & output)
             [](const DerivationOutput::Impure & doi) {
                 return doi.method.getFileIngestionMethod() == FileIngestionMethod::Flat;
             },
-            [](const auto &) {
-                return false;
-            },
+            [](const auto &) { return false; },
         },
         output.raw);
 }
