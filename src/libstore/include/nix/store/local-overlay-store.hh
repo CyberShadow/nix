@@ -37,7 +37,11 @@ public:
 
     const Setting<AbsolutePath> upperLayer{
         (StoreConfig *) this,
+#ifdef _WIN32
+        R"(C:\upper-layer-must-be-set)",
+#else
         "/upper-layer-must-be-set",
+#endif
         "upper-layer",
         R"(
           Directory containing the OverlayFS upper layer for this store's store dir.

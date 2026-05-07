@@ -26,6 +26,8 @@ in
 {
   unitTests = {
     "nix-util-tests" = fixOutput packages."nix-util-tests-x86_64-w64-mingw32".passthru.tests.run;
+    # Keep exposed for diagnostics, but do not wire into required GHA jobs yet:
+    # in the Nix builder it still crashes before GTest output under headless Wine.
     "nix-store-tests" = fixOutput packages."nix-store-tests-x86_64-w64-mingw32".passthru.tests.run;
   };
 }

@@ -4,6 +4,12 @@
 
 namespace nix {
 
+#ifdef _WIN32
+constexpr std::string_view upperLayerPath = R"(C:\some\upper)";
+#else
+constexpr std::string_view upperLayerPath = "/some/upper";
+#endif
+
 TEST(LocalOverlayStore, constructConfig_rootQueryParam)
 {
 #ifdef _WIN32
@@ -47,11 +53,11 @@ TEST(LocalOverlayStore, upperLayer_overridden)
     LocalOverlayStoreConfig config{
         "",
         {
-            {"upper-layer", "/some/upper"},
+            {"upper-layer", std::string{upperLayerPath}},
         },
     };
     EXPECT_TRUE(config.upperLayer.isOverridden());
-    EXPECT_EQ(config.upperLayer.get(), std::filesystem::path{"/some/upper"});
+    EXPECT_EQ(config.upperLayer.get(), std::filesystem::path{upperLayerPath});
 }
 
 } // namespace nix

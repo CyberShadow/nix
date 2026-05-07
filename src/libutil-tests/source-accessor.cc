@@ -164,6 +164,16 @@ TEST_F(FSSourceAccessorTest, invalidateCacheDropsStaleDirFds)
     EXPECT_THAT(accessor, HasSymlink(CanonPath("a/b/l"), "g"));
 }
 
+TEST(FSSourceAccessor, ambientRootWorksOnWindows)
+{
+#ifndef _WIN32
+    GTEST_SKIP() << "Regression coverage for Windows ambient root construction";
+#endif
+    auto accessor = getFSSourceAccessor();
+    EXPECT_TRUE(accessor->pathExists(CanonPath::root));
+    EXPECT_TRUE(accessor->maybeLstat(CanonPath::root).has_value());
+}
+
 /* ----------------------------------------------------------------------------
  * RestoreSink non-directory at root (no dirFd)
  * --------------------------------------------------------------------------*/

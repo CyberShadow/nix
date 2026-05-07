@@ -750,7 +750,11 @@ void WindowsSourceAccessor::assertNoSymlinks(CanonPath path)
 
 ref<SourceAccessor> getFSSourceAccessor()
 {
+#ifdef _WIN32
+    static auto rootFS = makeFSSourceAccessor(std::filesystem::path{}, /*trackLastModified=*/false);
+#else
     static auto rootFS = makeFSSourceAccessor("/", /*trackLastModified=*/false);
+#endif
     return rootFS;
 }
 
