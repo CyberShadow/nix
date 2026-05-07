@@ -10,10 +10,16 @@
 #include "nix/util/file-descriptor.hh"
 #include "nix/util/finally.hh"
 #include "nix/util/logging.hh"
+#include "nix/util/os-string.hh"
+#include "nix/util/windows-sandbox/setup.hh"
 
 #include <sddl.h>
 #include <atomic>
+#include <chrono>
+#include <filesystem>
 #include <mutex>
+#include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -23,6 +29,8 @@ namespace {
 
 constexpr auto kWindowsDaemonPipe = LR"(\\.\pipe\nix-daemon)";
 constexpr auto kWindowsDaemonServiceName = L"nix-daemon";
+constexpr auto kWindowsDaemonServiceDescription = L"Nix daemon service";
+constexpr DWORD kServiceWaitTimeoutMs = 120000;
 
 static std::atomic<HANDLE> foregroundStopEvent = nullptr;
 static std::atomic<HANDLE> serviceStopEvent = nullptr;
@@ -54,6 +62,376 @@ struct ActiveWorkers
             CancelSynchronousIo(handle);
     }
 };
+
+struct ScHandle
+{
+    SC_HANDLE handle = nullptr;
+
+    ScHandle() = default;
+
+    explicit ScHandle(SC_HANDLE h)
+        : handle(h)
+    {
+    }
+
+    ~ScHandle()
+    {
+        if (handle)
+            CloseServiceHandle(handle);
+    }
+
+    ScHandle(const ScHandle &) = delete;
+    ScHandle & operator=(const ScHandle &) = delete;
+
+    ScHandle(ScHandle && other) noexcept
+        : handle(other.release())
+    {
+    }
+
+    ScHandle & operator=(ScHandle && other) noexcept
+    {
+        if (this == &other)
+            return *this;
+        reset(other.release());
+        return *this;
+    }
+
+    void reset(SC_HANDLE h = nullptr)
+    {
+        if (handle)
+            CloseServiceHandle(handle);
+        handle = h;
+    }
+
+    [[nodiscard]] bool valid() const
+    {
+        return handle != nullptr;
+    }
+
+    SC_HANDLE release()
+    {
+        SC_HANDLE released = handle;
+        handle = nullptr;
+        return released;
+    }
+
+    SC_HANDLE get() const
+    {
+        return handle;
+    }
+};
+
+std::wstring windowsEscapeArg(std::wstring_view arg)
+{
+    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring_view::npos)
+        return std::wstring(arg);
+
+    std::wstring out;
+    out.push_back(L'"');
+    for (auto it = arg.begin();;) {
+        size_t backslashes = 0;
+        while (it != arg.end() && *it == L'\\') {
+            ++it;
+            ++backslashes;
+        }
+        if (it == arg.end()) {
+            out.append(backslashes * 2, L'\\');
+            break;
+        }
+        if (*it == L'"') {
+            out.append(backslashes * 2 + 1, L'\\');
+            out.push_back(L'"');
+        } else {
+            out.append(backslashes, L'\\');
+            out.push_back(*it);
+        }
+        ++it;
+    }
+    out.push_back(L'"');
+    return out;
+}
+
+std::wstring getCurrentExecutablePath()
+{
+    std::vector<wchar_t> buffer(512);
+    while (true) {
+        const DWORD copied = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+        if (copied == 0)
+            throw windows::WinError("GetModuleFileNameW");
+        if (copied < buffer.size() - 1)
+            return std::wstring(buffer.data(), copied);
+        buffer.resize(buffer.size() * 2);
+    }
+}
+
+std::wstring makeServiceCommandLine(std::wstring_view executablePath, bool devMode)
+{
+    std::vector<std::wstring> args{
+        std::wstring(executablePath),
+        L"--service-main",
+        L"--extra-experimental-features",
+        L"windows-builder",
+        L"--option",
+        L"sandbox",
+        devMode ? L"relaxed" : L"true",
+    };
+
+    std::wstring commandLine;
+    bool first = true;
+    for (const auto & arg : args) {
+        if (!first)
+            commandLine.push_back(L' ');
+        first = false;
+        commandLine += windowsEscapeArg(arg);
+    }
+    return commandLine;
+}
+
+bool isElevatedAdministrator()
+{
+    HANDLE tokenRaw = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tokenRaw))
+        throw windows::WinError("OpenProcessToken");
+    AutoCloseFD token(tokenRaw);
+
+    TOKEN_ELEVATION elevation{};
+    DWORD returned = 0;
+    if (!GetTokenInformation(token.get(), TokenElevation, &elevation, sizeof(elevation), &returned))
+        throw windows::WinError("GetTokenInformation(TokenElevation)");
+    return elevation.TokenIsElevated != 0;
+}
+
+void requireElevatedAdministrator(std::string_view mode)
+{
+    if (!isElevatedAdministrator())
+        throw Error("'%1%' requires an elevated Administrator token; run this command from elevated PowerShell", mode);
+}
+
+ScHandle openServiceControlManager(DWORD desiredAccess)
+{
+    ScHandle scm(OpenSCManagerW(nullptr, nullptr, desiredAccess));
+    if (!scm.valid())
+        throw windows::WinError("OpenSCManagerW");
+    return scm;
+}
+
+std::optional<ScHandle> tryOpenService(SC_HANDLE scm, DWORD desiredAccess)
+{
+    ScHandle service(OpenServiceW(scm, kWindowsDaemonServiceName, desiredAccess));
+    if (service.valid())
+        return std::move(service);
+
+    const DWORD error = GetLastError();
+    if (error != ERROR_SERVICE_DOES_NOT_EXIST)
+        throw windows::WinError(error, "OpenServiceW(%1%)", "nix-daemon");
+    return std::nullopt;
+}
+
+SERVICE_STATUS_PROCESS queryServiceStatusProcess(SC_HANDLE service)
+{
+    SERVICE_STATUS_PROCESS status{};
+    DWORD bytesNeeded = 0;
+    if (!QueryServiceStatusEx(
+            service,
+            SC_STATUS_PROCESS_INFO,
+            reinterpret_cast<LPBYTE>(&status),
+            static_cast<DWORD>(sizeof(status)),
+            &bytesNeeded))
+        throw windows::WinError("QueryServiceStatusEx");
+    return status;
+}
+
+void waitForServiceState(SC_HANDLE service, DWORD expectedState)
+{
+    auto start = std::chrono::steady_clock::now();
+    while (true) {
+        auto status = queryServiceStatusProcess(service);
+        if (status.dwCurrentState == expectedState)
+            return;
+
+        if (std::chrono::steady_clock::now() - start > std::chrono::milliseconds(kServiceWaitTimeoutMs))
+            throw Error(
+                "timed out waiting for service '%1%' to reach state %2% (current state %3%)",
+                "nix-daemon",
+                expectedState,
+                status.dwCurrentState);
+
+        DWORD waitMs = status.dwWaitHint / 10;
+        if (waitMs < 100)
+            waitMs = 100;
+        if (waitMs > 5000)
+            waitMs = 5000;
+        Sleep(waitMs);
+    }
+}
+
+void stopServiceIfRunning(SC_HANDLE service)
+{
+    auto status = queryServiceStatusProcess(service);
+    if (status.dwCurrentState == SERVICE_STOPPED)
+        return;
+
+    if (status.dwCurrentState != SERVICE_STOP_PENDING) {
+        SERVICE_STATUS ignored{};
+        if (!ControlService(service, SERVICE_CONTROL_STOP, &ignored)) {
+            const DWORD error = GetLastError();
+            if (error != ERROR_SERVICE_NOT_ACTIVE)
+                throw windows::WinError(error, "ControlService(SERVICE_CONTROL_STOP)");
+        }
+    }
+
+    waitForServiceState(service, SERVICE_STOPPED);
+}
+
+void startServiceIfNeeded(SC_HANDLE service)
+{
+    auto status = queryServiceStatusProcess(service);
+    if (status.dwCurrentState == SERVICE_RUNNING)
+        return;
+
+    if (status.dwCurrentState != SERVICE_START_PENDING) {
+        if (!StartServiceW(service, 0, nullptr)) {
+            const DWORD error = GetLastError();
+            if (error != ERROR_SERVICE_ALREADY_RUNNING)
+                throw windows::WinError(error, "StartServiceW");
+        }
+    }
+
+    waitForServiceState(service, SERVICE_RUNNING);
+}
+
+void setServiceDescription(SC_HANDLE service)
+{
+    SERVICE_DESCRIPTIONW description{
+        .lpDescription = const_cast<LPWSTR>(kWindowsDaemonServiceDescription),
+    };
+    if (!ChangeServiceConfig2W(service, SERVICE_CONFIG_DESCRIPTION, &description))
+        throw windows::WinError("ChangeServiceConfig2W(SERVICE_CONFIG_DESCRIPTION)");
+}
+
+std::wstring queryServiceBinaryPath(SC_HANDLE service)
+{
+    DWORD bytesNeeded = 0;
+    (void) QueryServiceConfigW(service, nullptr, 0, &bytesNeeded);
+    const DWORD preflightError = GetLastError();
+    if (preflightError != ERROR_INSUFFICIENT_BUFFER)
+        throw windows::WinError(preflightError, "QueryServiceConfigW preflight");
+
+    std::vector<std::byte> buffer(bytesNeeded);
+    auto * config = reinterpret_cast<QUERY_SERVICE_CONFIGW *>(buffer.data());
+    if (!QueryServiceConfigW(service, config, bytesNeeded, &bytesNeeded))
+        throw windows::WinError("QueryServiceConfigW");
+    if (!config->lpBinaryPathName)
+        return L"";
+    return config->lpBinaryPathName;
+}
+
+struct InstallResult
+{
+    bool created = false;
+    std::wstring configuredBinaryPath;
+};
+
+InstallResult createOrUpdateService(std::wstring_view commandLine)
+{
+    auto scm = openServiceControlManager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE);
+
+    constexpr DWORD kInstallAccess =
+        SERVICE_QUERY_STATUS | SERVICE_START | SERVICE_STOP | SERVICE_CHANGE_CONFIG | SERVICE_QUERY_CONFIG | DELETE;
+    ScHandle service(CreateServiceW(
+        scm.get(),
+        kWindowsDaemonServiceName,
+        kWindowsDaemonServiceName,
+        kInstallAccess,
+        SERVICE_WIN32_OWN_PROCESS,
+        SERVICE_AUTO_START,
+        SERVICE_ERROR_NORMAL,
+        commandLine.data(),
+        nullptr,
+        nullptr,
+        nullptr,
+        L"LocalSystem",
+        nullptr));
+
+    bool created = false;
+    if (!service.valid()) {
+        const DWORD error = GetLastError();
+        if (error != ERROR_SERVICE_EXISTS && error != ERROR_DUPLICATE_SERVICE_NAME)
+            throw windows::WinError(error, "CreateServiceW(%1%)", "nix-daemon");
+
+        auto existing = tryOpenService(scm.get(), kInstallAccess);
+        if (!existing)
+            throw Error("service '%1%' unexpectedly disappeared", "nix-daemon");
+        service = std::move(*existing);
+
+        if (!ChangeServiceConfigW(
+                service.get(),
+                SERVICE_NO_CHANGE,
+                SERVICE_AUTO_START,
+                SERVICE_ERROR_NORMAL,
+                commandLine.data(),
+                nullptr,
+                nullptr,
+                nullptr,
+                L"LocalSystem",
+                nullptr,
+                kWindowsDaemonServiceName))
+            throw windows::WinError("ChangeServiceConfigW");
+    } else {
+        created = true;
+    }
+
+    setServiceDescription(service.get());
+    stopServiceIfRunning(service.get());
+    startServiceIfNeeded(service.get());
+
+    return InstallResult{
+        .created = created,
+        .configuredBinaryPath = queryServiceBinaryPath(service.get()),
+    };
+}
+
+void installService(bool devMode)
+{
+    const auto setupState = windows::sandbox::setup::ensureSandboxSetup();
+    const auto executablePath = getCurrentExecutablePath();
+    const auto commandLine = makeServiceCommandLine(executablePath, devMode);
+    const auto installResult = createOrUpdateService(commandLine);
+
+    printInfo(
+        "service %s (%s): %s",
+        "nix-daemon",
+        devMode ? "dev-mode" : "default",
+        installResult.created ? "created" : "updated");
+    printInfo("service binary path: %s", os_string_to_string(installResult.configuredBinaryPath));
+    printInfo("service executable: %s", os_string_to_string(executablePath));
+    printInfo("setup account: %s", os_string_to_string(setupState.identity.accountName));
+    printInfo("setup account SID: %s", os_string_to_string(setupState.identity.sidString));
+    printInfo("firewall rule verified: %s", setupState.firewallVerified ? "true" : "false");
+}
+
+void uninstallService()
+{
+    auto scm = openServiceControlManager(SC_MANAGER_CONNECT);
+    constexpr DWORD kUninstallAccess = SERVICE_QUERY_STATUS | SERVICE_STOP | DELETE;
+    auto service = tryOpenService(scm.get(), kUninstallAccess);
+
+    if (service) {
+        stopServiceIfRunning(service->get());
+        if (!DeleteService(service->get())) {
+            const DWORD error = GetLastError();
+            if (error != ERROR_SERVICE_MARKED_FOR_DELETE)
+                throw windows::WinError(error, "DeleteService");
+        }
+        printInfo("service %s removed", "nix-daemon");
+    } else {
+        printInfo("service %s already absent", "nix-daemon");
+    }
+
+    windows::sandbox::setup::cleanupSandboxSetup();
+    printInfo("sandbox setup state cleaned (builder user + firewall rule)");
+    printInfo("no persistent deny ACL teardown is required; deny ACLs are per-build and cleaned with build state");
+}
 
 ref<const StoreConfig> getServiceStoreConfig()
 {
@@ -280,16 +658,30 @@ void runServiceMainForeground()
 
 int main_nix_daemon_windows(int argc, char ** argv)
 {
+    auto installServiceRequested = false;
+    auto uninstallServiceRequested = false;
+    auto resetRequested = false;
     auto serviceMainRequested = false;
     auto foreground = false;
+    auto devMode = false;
 
     parseCmdLine(argc, argv, [&](Strings::iterator & arg, const Strings::iterator & end) {
         if (*arg == "--daemon")
             ; // ignored for backwards compatibility
         else if (*arg == "--help")
-            throw UsageError("supported options: --service-main [--foreground], --help, --version");
+            throw UsageError(
+                "supported options: --service-main [--foreground], --install-service [--dev-mode], "
+                "--uninstall-service, --reset [--dev-mode], --help, --version");
         else if (*arg == "--version")
             printVersion("nix-daemon-windows");
+        else if (*arg == "--install-service")
+            installServiceRequested = true;
+        else if (*arg == "--uninstall-service")
+            uninstallServiceRequested = true;
+        else if (*arg == "--reset")
+            resetRequested = true;
+        else if (*arg == "--dev-mode")
+            devMode = true;
         else if (*arg == "--service-main")
             serviceMainRequested = true;
         else if (*arg == "--foreground")
@@ -299,12 +691,34 @@ int main_nix_daemon_windows(int argc, char ** argv)
         return true;
     });
 
-    if (!serviceMainRequested)
-        throw UsageError("missing required option '--service-main'");
-    if (foreground)
+    const int selectedModes = static_cast<int>(installServiceRequested) + static_cast<int>(uninstallServiceRequested)
+                              + static_cast<int>(resetRequested) + static_cast<int>(serviceMainRequested);
+    if (selectedModes == 0)
+        throw UsageError(
+            "missing operation: choose one of --service-main, --install-service, --uninstall-service, or --reset");
+    if (selectedModes > 1)
+        throw UsageError(
+            "options --service-main, --install-service, --uninstall-service, and --reset are mutually exclusive");
+    if (devMode && !(installServiceRequested || resetRequested))
+        throw UsageError("--dev-mode is only valid with --install-service or --reset");
+    if (foreground && !serviceMainRequested)
+        throw UsageError("--foreground is only valid with --service-main");
+
+    if (installServiceRequested) {
+        requireElevatedAdministrator("--install-service");
+        installService(devMode);
+    } else if (uninstallServiceRequested) {
+        requireElevatedAdministrator("--uninstall-service");
+        uninstallService();
+    } else if (resetRequested) {
+        requireElevatedAdministrator("--reset");
+        uninstallService();
+        installService(devMode);
+    } else if (foreground) {
         runServiceMainForeground();
-    else
+    } else {
         runServiceMain();
+    }
 
     return 0;
 }
