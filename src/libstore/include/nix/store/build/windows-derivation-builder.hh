@@ -41,7 +41,8 @@ struct WindowsDerivationBuilder : public DerivationBuilder, public DerivationBui
     ~WindowsDerivationBuilder() override;
 
     // ---- DerivationBuilder interface ----
-    std::optional<Descriptor> startBuild() override;
+    std::optional<MuxablePipePollState::CommChannel> startBuild() override;
+    Descriptor logDescriptor() const override;
     SingleDrvOutputs unprepareBuild() override;
     bool killChild() override;
 

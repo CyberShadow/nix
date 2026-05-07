@@ -258,7 +258,8 @@ protected:
 
 public:
 
-    std::optional<Descriptor> startBuild() override;
+    std::optional<MuxablePipePollState::CommChannel> startBuild() override;
+    Descriptor logDescriptor() const override;
 
     SingleDrvOutputs unprepareBuild() override;
 
@@ -679,7 +680,7 @@ static void checkNotWorldWritable(std::filesystem::path path)
     return;
 }
 
-std::optional<Descriptor> DerivationBuilderImpl::startBuild()
+std::optional<MuxablePipePollState::CommChannel> DerivationBuilderImpl::startBuild()
 {
     if (useBuildUsers(localSettings)) {
         if (!buildUser)
@@ -825,6 +826,11 @@ std::optional<Descriptor> DerivationBuilderImpl::startBuild()
 
     processSandboxSetupMessages();
 
+    return builderOut.get();
+}
+
+Descriptor DerivationBuilderImpl::logDescriptor() const
+{
     return builderOut.get();
 }
 

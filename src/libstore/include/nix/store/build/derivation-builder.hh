@@ -13,6 +13,12 @@
 #include "nix/util/json-impls.hh"
 #include "nix/store/restricted-store.hh"
 #include "nix/store/build/derivation-env-desugar.hh"
+#include "nix/util/muxable-pipe.hh"
+
+#ifdef _WIN32
+#  include <windef.h>
+#  include <winbase.h>
+#endif
 
 namespace nix {
 
@@ -102,6 +108,10 @@ struct DerivationBuilderParams
     StringSet systemFeatures;
 
     DesugaredEnv desugaredEnv;
+
+#ifdef _WIN32
+    HANDLE ioport = INVALID_HANDLE_VALUE;
+#endif
 };
 
 /**
@@ -162,7 +172,12 @@ struct DerivationBuilder : RestrictionContext
      * and start the build. The builder could have immediately exited with
      * failure, and that would still be considered a successful start.
      */
-    virtual std::optional<Descriptor> startBuild() = 0;
+    virtual std::optional<MuxablePipePollState::CommChannel> startBuild() = 0;
+
+    /**
+     * Descriptor used for build log output events.
+     */
+    virtual Descriptor logDescriptor() const = 0;
 
     /**
      * Tear down build environment after the builder exits (either on

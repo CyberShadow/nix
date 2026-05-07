@@ -48,9 +48,14 @@ void WindowsDerivationBuilder::cleanupOnDestruction() noexcept
     // M1 stub: no resources to clean up yet.
 }
 
-std::optional<Descriptor> WindowsDerivationBuilder::startBuild()
+std::optional<MuxablePipePollState::CommChannel> WindowsDerivationBuilder::startBuild()
 {
     throw UnimplementedError("M1 stub: WindowsDerivationBuilder::startBuild");
+}
+
+Descriptor WindowsDerivationBuilder::logDescriptor() const
+{
+    return stdioPipe ? stdioPipe->readSide.get() : INVALID_DESCRIPTOR;
 }
 
 SingleDrvOutputs WindowsDerivationBuilder::unprepareBuild()

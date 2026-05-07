@@ -1,8 +1,8 @@
 #include "nix/store/build/derivation-building-goal.hh"
 #include "nix/store/build/derivation-env-desugar.hh"
+#include "nix/store/build/derivation-builder.hh"
 #ifndef _WIN32 // TODO enable build hook on Windows
 #  include "nix/store/build/hook-instance.hh"
-#  include "nix/store/build/derivation-builder.hh"
 #endif
 #include "nix/util/fun.hh"
 #include "nix/util/processes.hh"
@@ -404,10 +404,12 @@ Goal::Co DerivationBuildingGoal::tryToBuild(StorePathSet inputPaths)
          * use that. If there is not, then check if we can do a "true" local
          * build.
          */
-        auto * ext = settings.getLocalSettings().findExternalDerivationBuilderIfSupported(*drv);
-
+        const ExternalBuilder * ext = nullptr;
+#ifndef _WIN32 // external builder is not enabled on Windows yet
+        ext = settings.getLocalSettings().findExternalDerivationBuilderIfSupported(*drv);
         if (ext)
             return LocalBuildCapability{*localStoreP, ext};
+#endif
 
         using WrongLocalStore = LocalBuildRejection::WrongLocalStore;
 
@@ -862,10 +864,6 @@ Goal::Co DerivationBuildingGoal::buildLocally(
     PathLocks outputLocks)
 {
     co_await yield();
-
-#ifdef _WIN32 // TODO enable `DerivationBuilder` on Windows
-    throw UnimplementedError("building derivations is not yet implemented on Windows");
-#else
     std::unique_ptr<BuildLog> buildLog;
     std::unique_ptr<LogFile> logFile;
 
@@ -891,7 +889,7 @@ Goal::Co DerivationBuildingGoal::buildLocally(
 
     std::unique_ptr<Activity> actLock;
     DerivationBuilderUnique builder;
-    Descriptor builderOut;
+    MuxablePipePollState::CommChannel builderPollChannel{};
 
     // Will continue here while waiting for a build user below
     while (true) {
@@ -979,24 +977,31 @@ Goal::Co DerivationBuildingGoal::buildLocally(
                 .defaultPathsInChroot = std::move(defaultPathsInChroot),
                 .systemFeatures = worker.store.config.systemFeatures.get(),
                 .desugaredEnv = std::move(desugaredEnv),
+#ifdef _WIN32
+                .ioport = worker.ioport.get(),
+#endif
             };
 
             /* If we have to wait and retry (see below), then `builder` will
                already be created, so we don't need to create it again. */
-            builder = localBuildCap.externalBuilder
-                          ? makeExternalDerivationBuilder(
-                                localBuildCap.localStore,
-                                std::make_unique<DerivationBuildingGoalCallbacks>(*this, openLogFile, closeLogFile),
-                                std::move(params),
-                                *localBuildCap.externalBuilder)
-                          : makeDerivationBuilder(
-                                localBuildCap.localStore,
-                                std::make_unique<DerivationBuildingGoalCallbacks>(*this, openLogFile, closeLogFile),
-                                std::move(params));
+            builder =
+#ifndef _WIN32 // external builder is not enabled on Windows yet
+                localBuildCap.externalBuilder
+                    ? makeExternalDerivationBuilder(
+                          localBuildCap.localStore,
+                          std::make_unique<DerivationBuildingGoalCallbacks>(*this, openLogFile, closeLogFile),
+                          std::move(params),
+                          *localBuildCap.externalBuilder)
+                    :
+#endif
+                    makeDerivationBuilder(
+                        localBuildCap.localStore,
+                        std::make_unique<DerivationBuildingGoalCallbacks>(*this, openLogFile, closeLogFile),
+                        std::move(params));
         }
 
-        if (auto builderOutOpt = builder->startBuild()) {
-            builderOut = *std::move(builderOutOpt);
+        if (auto builderPollChannelOpt = builder->startBuild()) {
+            builderPollChannel = *std::move(builderPollChannelOpt);
         } else {
             if (!actLock)
                 actLock = std::make_unique<Activity>(
@@ -1013,7 +1018,7 @@ Goal::Co DerivationBuildingGoal::buildLocally(
 
     actLock.reset();
 
-    worker.childStarted(shared_from_this(), {builderOut}, true, true);
+    worker.childStarted(shared_from_this(), {builderPollChannel}, true, true);
 
     started();
 
@@ -1022,7 +1027,7 @@ Goal::Co DerivationBuildingGoal::buildLocally(
     while (true) {
         auto event = co_await WaitForChildEvent{};
         if (auto * output = std::get_if<ChildOutput>(&event)) {
-            if (output->fd == builder->builderOut.get()) {
+            if (output->fd == builder->logDescriptor()) {
                 logSize += output->data.size();
                 if (worker.settings.maxLogSize && logSize > worker.settings.maxLogSize) {
                     builder->killChild();
@@ -1073,6 +1078,9 @@ Goal::Co DerivationBuildingGoal::buildLocally(
         }
 
         if (worker.settings.postBuildHook.get() != "") {
+#ifdef _WIN32
+            throw UnimplementedError("post-build-hook is not implemented on Windows");
+#else
             auto hookState = runPostBuildHook(worker.settings, worker.store, *logger, drvPath, outputPaths);
             worker.childStarted(shared_from_this(), {hookState->out->readSide.get()}, false, false);
             while (true) {
@@ -1085,6 +1093,7 @@ Goal::Co DerivationBuildingGoal::buildLocally(
                     break;
                 }
             }
+#endif
         }
 
         /* It is now safe to delete the lock files, since all future
@@ -1095,7 +1104,6 @@ Goal::Co DerivationBuildingGoal::buildLocally(
         outputLocks.unlock();
         co_return doneSuccess(BuildResult::Success::Built, std::move(builtOutputs));
     }
-#endif
 }
 
 static std::unique_ptr<PostBuildHookState> runPostBuildHook(
