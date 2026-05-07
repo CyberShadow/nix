@@ -46,3 +46,7 @@ $ curl -L https://nixos.org/nix/install | sh -s -- --no-daemon
 The Nix community maintains installers for several distributions.
 
 They can be found in the [`nix-community/nix-installers`](https://github.com/nix-community/nix-installers) repository.
+
+## Windows (experimental)
+
+Native Windows builder service deployment is documented in [Windows (experimental)](windows.md).
