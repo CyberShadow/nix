@@ -50,6 +50,7 @@ if host_machine.system() == 'windows'
   socket = cxx.find_library('ws2_32')
   netapi32 = cxx.find_library('netapi32')
   advapi32 = cxx.find_library('advapi32')
+  bcrypt = cxx.find_library('bcrypt')
   crypt32 = cxx.find_library('crypt32')
   ole32 = cxx.find_library('ole32')
   oleaut32 = cxx.find_library('oleaut32')
@@ -59,6 +60,7 @@ if host_machine.system() == 'windows'
     socket,
     netapi32,
     advapi32,
+    bcrypt,
     crypt32,
     ole32,
     oleaut32,
@@ -252,6 +254,7 @@ if host_machine.system() == 'windows'
     '-lws2_32',
     '-lnetapi32',
     '-ladvapi32',
+    '-lbcrypt',
     '-lcrypt32',
     '-lole32',
     '-loleaut32',
