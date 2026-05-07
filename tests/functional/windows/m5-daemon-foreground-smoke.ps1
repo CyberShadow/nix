@@ -6,6 +6,50 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Set-Location -Path $PSScriptRoot
 
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+
+public static class ConsoleControl {
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool AttachConsole(uint dwProcessId);
+
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool FreeConsole();
+
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool GenerateConsoleCtrlEvent(uint dwCtrlEvent, uint dwProcessGroupId);
+
+  [DllImport("kernel32.dll", SetLastError=true)]
+  public static extern bool SetConsoleCtrlHandler(IntPtr HandlerRoutine, bool Add);
+}
+"@
+
+function Send-CtrlBreak {
+  param(
+    [Parameter(Mandatory = $true)][int]$ProcessId
+  )
+
+  # 1 = CTRL_BREAK_EVENT
+  $CTRL_BREAK_EVENT = 1
+
+  if (-not [ConsoleControl]::AttachConsole([uint32]$ProcessId)) {
+    return $false
+  }
+
+  try {
+    [ConsoleControl]::SetConsoleCtrlHandler([IntPtr]::Zero, $true) | Out-Null
+    if (-not [ConsoleControl]::GenerateConsoleCtrlEvent([uint32]$CTRL_BREAK_EVENT, 0)) {
+      return $false
+    }
+    return $true
+  }
+  finally {
+    [ConsoleControl]::FreeConsole() | Out-Null
+    [ConsoleControl]::SetConsoleCtrlHandler([IntPtr]::Zero, $false) | Out-Null
+  }
+}
+
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   throw 'This smoke must run from an elevated (Administrator) PowerShell session.'
@@ -97,6 +141,12 @@ try {
 }
 finally {
   Write-Host "=== Stop foreground daemon ==="
+  if (-not $daemonProcess.HasExited) {
+    $gracefulSignalSent = Send-CtrlBreak -ProcessId $daemonProcess.Id
+    if ($gracefulSignalSent) {
+      $daemonProcess.WaitForExit(15000) | Out-Null
+    }
+  }
   if (-not $daemonProcess.HasExited) {
     Stop-Process -Id $daemonProcess.Id
   }

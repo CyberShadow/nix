@@ -12,7 +12,9 @@
 #include "nix/util/logging.hh"
 
 #include <sddl.h>
+#include <algorithm>
 #include <atomic>
+#include <mutex>
 #include <thread>
 #include <vector>
 
@@ -30,6 +32,35 @@ static SERVICE_STATUS serviceStatus = {
     .dwServiceType = SERVICE_WIN32_OWN_PROCESS,
 };
 static DWORD serviceCheckpoint = 1;
+
+struct ActivePipes
+{
+    std::mutex mutex;
+    std::vector<Descriptor> handles;
+
+    void add(Descriptor handle)
+    {
+        std::lock_guard lock(mutex);
+        handles.push_back(handle);
+    }
+
+    void remove(Descriptor handle)
+    {
+        std::lock_guard lock(mutex);
+        handles.erase(std::remove(handles.begin(), handles.end(), handle), handles.end());
+    }
+
+    void closeAll()
+    {
+        std::vector<Descriptor> snapshot;
+        {
+            std::lock_guard lock(mutex);
+            snapshot = handles;
+        }
+        for (auto handle : snapshot)
+            CloseHandle(handle);
+    }
+};
 
 ref<const StoreConfig> getServiceStoreConfig()
 {
@@ -134,17 +165,21 @@ void processClientConnection(AutoCloseFD && pipe, ref<const StoreConfig> storeCo
 
 void runPipeDaemonLoop(ref<const StoreConfig> storeConfig, Descriptor stopEvent)
 {
+    ActivePipes activePipes;
     std::vector<std::jthread> workers;
 
     while (WaitForSingleObject(stopEvent, 0) == WAIT_TIMEOUT) {
         auto listener = createNamedPipeListener();
         if (!waitForPipeConnection(listener.get(), stopEvent))
             break;
-        workers.emplace_back([pipe = std::move(listener), storeConfig]() mutable {
+        activePipes.add(listener.get());
+        workers.emplace_back([pipe = std::move(listener), storeConfig, &activePipes]() mutable {
+            Finally unregisterPipe([&]() { activePipes.remove(pipe.get()); });
             processClientConnection(std::move(pipe), storeConfig);
         });
     }
 
+    activePipes.closeAll();
     workers.clear();
 }
 
@@ -168,8 +203,7 @@ void updateServiceStatus(DWORD state, DWORD exitCode = NO_ERROR, DWORD waitHintM
     serviceStatus.dwCurrentState = state;
     serviceStatus.dwWin32ExitCode = exitCode;
     serviceStatus.dwWaitHint = waitHintMs;
-    serviceStatus.dwControlsAccepted =
-        (state == SERVICE_RUNNING) ? SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN : 0;
+    serviceStatus.dwControlsAccepted = (state == SERVICE_RUNNING) ? SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN : 0;
     serviceStatus.dwCheckPoint =
         (state == SERVICE_START_PENDING || state == SERVICE_STOP_PENDING) ? serviceCheckpoint++ : 0;
 

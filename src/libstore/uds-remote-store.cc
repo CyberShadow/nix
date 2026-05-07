@@ -108,12 +108,11 @@ ref<RemoteStore::Connection> UDSRemoteStore::openConnection()
 #ifdef _WIN32
     auto pipePath = config->path.native();
     static constexpr std::wstring_view daemonPipePrefix = L"\\\\.\\pipe\\";
-    bool isPipePath = pipePath.size() >= daemonPipePrefix.size()
-        && std::equal(
-            daemonPipePrefix.begin(),
-            daemonPipePrefix.end(),
-            pipePath.begin(),
-            [](wchar_t a, wchar_t b) { return std::towlower(a) == std::towlower(b); });
+    bool isPipePath =
+        pipePath.size() >= daemonPipePrefix.size()
+        && std::equal(daemonPipePrefix.begin(), daemonPipePrefix.end(), pipePath.begin(), [](wchar_t a, wchar_t b) {
+               return std::towlower(a) == std::towlower(b);
+           });
 
     if (isPipePath) {
         while (true) {

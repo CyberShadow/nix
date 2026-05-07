@@ -1371,40 +1371,42 @@ SingleDrvOutputs DerivationBuilderImpl::registerOutputs()
     for (auto & [path, _] : state_.lock()->addedPaths)
         addedPaths.insert(path);
 
-    return registerBuildOutputs(BuildOutputContext{
-        .store = store,
-        .drvPath = drvPath,
-        .drv = drv,
-        .drvOptions = drvOptions,
-        .inputPaths = inputPaths,
-        .initialOutputs = initialOutputs,
-        .buildMode = buildMode,
-        .scratchOutputs = scratchOutputs,
-        .redirectedOutputs = redirectedOutputs,
-        .inputRewrites = inputRewrites,
-        .outputRewrites = outputRewrites,
-        .buildResult = buildResult,
-        .realPathInHost = [this](const std::filesystem::path & path) { return realPathInHost(path); },
-        .createTempDirInStore = [this]() { return store.createTempDirInStore(); },
-        .needsHashRewrite = needsHashRewrite(),
-        .addedPaths = std::move(addedPaths),
+    return registerBuildOutputs(
+        BuildOutputContext{
+            .store = store,
+            .drvPath = drvPath,
+            .drv = drv,
+            .drvOptions = drvOptions,
+            .inputPaths = inputPaths,
+            .initialOutputs = initialOutputs,
+            .buildMode = buildMode,
+            .scratchOutputs = scratchOutputs,
+            .redirectedOutputs = redirectedOutputs,
+            .inputRewrites = inputRewrites,
+            .outputRewrites = outputRewrites,
+            .buildResult = buildResult,
+            .realPathInHost = [this](const std::filesystem::path & path) { return realPathInHost(path); },
+            .createTempDirInStore = [this]() { return store.createTempDirInStore(); },
+            .needsHashRewrite = needsHashRewrite(),
+            .addedPaths = std::move(addedPaths),
 #ifndef _WIN32
-        .buildUserUid = buildUser ? std::optional(buildUser->getUID()) : std::nullopt,
-        .buildUserUidRange = buildUser ? std::optional(buildUser->getUIDRange()) : std::nullopt,
+            .buildUserUid = buildUser ? std::optional(buildUser->getUID()) : std::nullopt,
+            .buildUserUidRange = buildUser ? std::optional(buildUser->getUIDRange()) : std::nullopt,
 #endif
-        .handleDiffHook = [this](const std::filesystem::path & finalDestPath, const std::filesystem::path & checkPath) {
-            auto * diffHook = localSettings.getDiffHook();
-            assert(diffHook);
-            handleDiffHook(
-                *diffHook,
-                buildUser ? buildUser->getUID() : getuid(),
-                buildUser ? buildUser->getGID() : getgid(),
-                finalDestPath,
-                checkPath,
-                store.printStorePath(drvPath),
-                tmpDir);
-        },
-    });
+            .handleDiffHook =
+                [this](const std::filesystem::path & finalDestPath, const std::filesystem::path & checkPath) {
+                    auto * diffHook = localSettings.getDiffHook();
+                    assert(diffHook);
+                    handleDiffHook(
+                        *diffHook,
+                        buildUser ? buildUser->getUID() : getuid(),
+                        buildUser ? buildUser->getGID() : getgid(),
+                        finalDestPath,
+                        checkPath,
+                        store.printStorePath(drvPath),
+                        tmpDir);
+                },
+        });
 }
 
 void DerivationBuilderImpl::cleanupBuild(bool force)

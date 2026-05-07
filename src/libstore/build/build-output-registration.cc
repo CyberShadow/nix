@@ -193,14 +193,14 @@ SingleDrvOutputs registerBuildOutputs(BuildOutputContext ctx)
                 "suspicious ownership or permission on %s for output '%s'; rejecting this build output",
                 PathFmt(actualPath),
                 outputName);
-#if !defined(_WIN32) && !defined(__CYGWIN__)
+#  if !defined(_WIN32) && !defined(__CYGWIN__)
         if (buildUserUid && st.st_uid != *buildUserUid)
             throw BuildError(
                 BuildResult::Failure::OutputRejected,
                 "suspicious ownership or permission on %s for output '%s'; rejecting this build output",
                 PathFmt(actualPath),
                 outputName);
-#endif
+#  endif
 #endif
 
         /* Canonicalise first.  This ensures that the path we're
