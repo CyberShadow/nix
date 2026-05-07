@@ -1,17 +1,28 @@
 #include "setup.hh"
 
+#include "nix/util/windows-sandbox/firewall.hh"
+#include "nix/util/windows-sandbox/users.hh"
+
 #include "nix/util/error.hh"
 
 namespace nix::windows::sandbox::setup {
 
 SetupState ensureSandboxSetup()
 {
-    throw UnimplementedError("windows sandbox setup: ensureSandboxSetup is not implemented");
+    const auto identity = users::ensureBuilderUser();
+    firewall::installNixBuilderFirewallRule(identity.sidString);
+    const bool firewallVerified = firewall::verifyNixBuilderFirewallRule(identity.sidString);
+
+    return SetupState{
+        .identity = identity,
+        .firewallVerified = firewallVerified,
+    };
 }
 
 void cleanupSandboxSetup()
 {
-    throw UnimplementedError("windows sandbox setup: cleanupSandboxSetup is not implemented");
+    firewall::removeNixBuilderFirewallRule();
+    users::removeBuilderUser();
 }
 
 } // namespace nix::windows::sandbox::setup
