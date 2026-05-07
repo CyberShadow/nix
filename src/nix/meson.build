@@ -119,6 +119,10 @@ if host_machine.system() != 'windows'
     'unix/daemon.cc',
     'unix/store-roots-daemon.cc',
   )
+else
+  nix_sources += files(
+    'windows/daemon.cc',
+  )
 endif
 
 nix_sources += [
@@ -211,6 +215,12 @@ nix_symlinks = [
   'nix-shell',
   'nix-store',
 ]
+
+if host_machine.system() == 'windows'
+  nix_symlinks += [
+    'nix-daemon-windows',
+  ]
+endif
 
 executable_suffix = ''
 if host_machine.system() == 'windows'

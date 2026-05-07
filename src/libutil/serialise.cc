@@ -226,24 +226,44 @@ bool FdSource::hasData()
 
     while (true) {
 #ifdef _WIN32
-        /* Windows' fd_set is a bounded handle array, so FD_SET can't
-           overflow; on Unix use poll() since fd may exceed FD_SETSIZE. */
-        fd_set fds;
-        FD_ZERO(&fds);
         Socket sock = toSocket(fd);
-        FD_SET(sock, &fds);
+        int type = 0;
+        int typeLen = sizeof(type);
+        if (getsockopt(sock, SOL_SOCKET, SO_TYPE, reinterpret_cast<char *>(&type), &typeLen) == 0) {
+            /* Windows' fd_set is a bounded handle array, so FD_SET can't
+               overflow; on Unix use poll() since fd may exceed FD_SETSIZE. */
+            fd_set fds;
+            FD_ZERO(&fds);
+            FD_SET(sock, &fds);
 
-        struct timeval timeout;
-        timeout.tv_sec = 0;
-        timeout.tv_usec = 0;
+            struct timeval timeout;
+            timeout.tv_sec = 0;
+            timeout.tv_usec = 0;
 
-        auto n = select(sock + 1, &fds, nullptr, nullptr, &timeout);
-        if (n < 0) {
-            if (errno == EINTR)
-                continue;
-            throw SysError("polling file descriptor");
+            auto n = select(sock + 1, &fds, nullptr, nullptr, &timeout);
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+                throw SysError("polling file descriptor");
+            }
+            return FD_ISSET(sock, &fds);
         }
-        return FD_ISSET(sock, &fds);
+
+        if (GetFileType(fd) == FILE_TYPE_PIPE) {
+            DWORD available = 0;
+            if (!PeekNamedPipe(fd, nullptr, 0, nullptr, &available, nullptr)) {
+                auto error = GetLastError();
+                if (error == ERROR_BROKEN_PIPE || error == ERROR_PIPE_NOT_CONNECTED)
+                    return true;
+                throw windows::WinError(error, "polling pipe handle");
+            }
+            return available > 0;
+        }
+
+        auto waitResult = WaitForSingleObject(fd, 0);
+        if (waitResult == WAIT_FAILED)
+            throw windows::WinError("polling handle");
+        return waitResult == WAIT_OBJECT_0;
 #else
         struct pollfd pfd;
         pfd.fd = fd;

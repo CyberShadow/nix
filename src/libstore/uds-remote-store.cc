@@ -12,6 +12,7 @@
 #ifdef _WIN32
 #  include <winsock2.h>
 #  include <afunix.h>
+#  include <cwctype>
 #else
 #  include <sys/socket.h>
 #  include <sys/un.h>
@@ -21,9 +22,14 @@ namespace nix {
 
 std::filesystem::path getDaemonSocketPath(const Store::Config & config)
 {
+#ifdef _WIN32
+    (void) config;
+    return std::filesystem::path{LR"(\\.\pipe\nix-daemon)"};
+#else
     return getEnvOsNonEmpty(OS_STR("NIX_DAEMON_SOCKET_PATH"))
         .transform([](auto && s) { return std::filesystem::path{s}; })
         .value_or(config.getStateDir() / "daemon-socket" / "socket");
+#endif
 }
 
 void UDSRemoteStoreConfig::anchor() {}
@@ -85,6 +91,12 @@ StoreReference UDSRemoteStoreConfig::getReference() const
 
 void UDSRemoteStore::Connection::closeWrite()
 {
+#ifdef _WIN32
+    if (GetFileType(fd.get()) == FILE_TYPE_PIPE) {
+        FlushFileBuffers(fd.get());
+        return;
+    }
+#endif
     shutdown(toSocket(fd.get()), SHUT_WR);
 }
 
@@ -93,7 +105,45 @@ ref<RemoteStore::Connection> UDSRemoteStore::openConnection()
     auto conn = make_ref<Connection>();
 
     /* Connect to a daemon that does the privileged work for us. */
+#ifdef _WIN32
+    auto pipePath = config->path.native();
+    static constexpr std::wstring_view daemonPipePrefix = L"\\\\.\\pipe\\";
+    bool isPipePath = pipePath.size() >= daemonPipePrefix.size()
+        && std::equal(
+            daemonPipePrefix.begin(),
+            daemonPipePrefix.end(),
+            pipePath.begin(),
+            [](wchar_t a, wchar_t b) { return std::towlower(a) == std::towlower(b); });
+
+    if (isPipePath) {
+        while (true) {
+            conn->fd = AutoCloseFD(CreateFileW(
+                config->path.c_str(),
+                GENERIC_READ | GENERIC_WRITE,
+                0,
+                nullptr,
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL,
+                nullptr));
+            if (conn->fd)
+                break;
+
+            auto error = GetLastError();
+            if (error != ERROR_PIPE_BUSY)
+                throw windows::WinError(error, "cannot connect to daemon named pipe %s", PathFmt(config->path));
+
+            if (!WaitNamedPipeW(config->path.c_str(), 30000))
+                throw windows::WinError("cannot wait for daemon named pipe %s", PathFmt(config->path));
+        }
+
+        DWORD mode = PIPE_READMODE_BYTE;
+        if (!SetNamedPipeHandleState(conn->fd.get(), &mode, nullptr, nullptr))
+            throw windows::WinError("cannot set daemon named pipe mode for %s", PathFmt(config->path));
+    } else
+        conn->fd = nix::connect(config->path);
+#else
     conn->fd = nix::connect(config->path);
+#endif
 
     conn->from.fd = conn->fd.get();
     conn->to.fd = conn->fd.get();
