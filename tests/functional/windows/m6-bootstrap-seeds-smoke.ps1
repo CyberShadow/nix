@@ -16,15 +16,36 @@ function Assert-ElevatedAdmin {
 function Resolve-DaemonExe {
   param([Parameter(Mandatory = $true)][string]$BinDir)
 
-  $candidates = @(
-    (Join-Path $BinDir 'nix-daemon-windows.exe'),
-    (Join-Path $BinDir 'nix-daemon.exe')
-  )
-  $resolved = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-  if (-not $resolved) {
-    throw "Could not find daemon binary. Checked: $($candidates -join ', ')"
+  $preferred = Join-Path $BinDir 'nix-daemon-windows.exe'
+  if (Test-Path $preferred) {
+    return $preferred
   }
-  return $resolved
+
+  $fallback = Join-Path $BinDir 'nix-daemon.exe'
+  if (Test-Path $fallback) {
+    return $fallback
+  }
+
+  $candidates = @($preferred, $fallback)
+  throw "Could not find daemon binary. Checked: $($candidates -join ', ')"
+}
+
+function Assert-DaemonSupportsServiceFlags {
+  param([Parameter(Mandatory = $true)][string]$DaemonPath)
+
+  $old = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $helpOutput = & $DaemonPath '--help' 2>&1 | Out-String
+    $helpExit = $LASTEXITCODE
+  }
+  finally {
+    $ErrorActionPreference = $old
+  }
+
+  if ($helpOutput -notmatch '--install-service' -or $helpOutput -notmatch '--uninstall-service') {
+    throw "Daemon binary does not expose required service flags (--install-service/--uninstall-service). --help exit=${helpExit}: $DaemonPath"
+  }
 }
 
 function Invoke-CapturedCommand {
@@ -152,6 +173,7 @@ if (-not (Test-Path $NixBinDir)) {
 }
 
 $daemonExe = Resolve-DaemonExe -BinDir $NixBinDir
+Assert-DaemonSupportsServiceFlags -DaemonPath $daemonExe
 $nixBuildExe = Join-Path $NixBinDir 'nix-build.exe'
 if (-not (Test-Path $nixBuildExe)) {
   throw "nix-build.exe not found at $nixBuildExe"
@@ -179,7 +201,7 @@ builtins.derivation {
     "/D"
     "/Q"
     "/C"
-    "C:\\Windows\\System32\\curl.exe -fL \"__VS_URL__\" -o \"%out%\""
+    "C:\\Windows\\System32\\curl.exe -fL __VS_URL__ -o \"%out%\""
   ];
   outputHashAlgo = "sha256";
   outputHashMode = "flat";
@@ -202,7 +224,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL \"https://mirror.msys2.org/msys/x86_64/msys2-runtime-3.6.9-1-x86_64.pkg.tar.zst\" -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/msys2-runtime-3.6.9-1-x86_64.pkg.tar.zst -o \"%out%\""
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -221,7 +243,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL \"https://mirror.msys2.org/msys/x86_64/gcc-libs-15.2.0-1-x86_64.pkg.tar.zst\" -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/gcc-libs-15.2.0-1-x86_64.pkg.tar.zst -o \"%out%\""
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -240,7 +262,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL \"https://mirror.msys2.org/msys/x86_64/gmp-6.3.0-2-x86_64.pkg.tar.zst\" -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/gmp-6.3.0-2-x86_64.pkg.tar.zst -o \"%out%\""
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -259,7 +281,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL \"https://mirror.msys2.org/msys/x86_64/libiconv-1.19-1-x86_64.pkg.tar.zst\" -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/libiconv-1.19-1-x86_64.pkg.tar.zst -o \"%out%\""
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -278,7 +300,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL \"https://mirror.msys2.org/msys/x86_64/libintl-0.22.5-1-x86_64.pkg.tar.zst\" -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/libintl-0.22.5-1-x86_64.pkg.tar.zst -o \"%out%\""
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -297,7 +319,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL \"https://mirror.msys2.org/msys/x86_64/coreutils-8.32-5-x86_64.pkg.tar.zst\" -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/coreutils-8.32-5-x86_64.pkg.tar.zst -o \"%out%\""
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -307,6 +329,11 @@ in
 builtins.derivation {
   name = "m6-msys-coreutils-smoke-__RUN_ID__";
   system = builtins.currentSystem;
+  SystemRoot = "C:\\Windows";
+  windir = "C:\\Windows";
+  ComSpec = "C:\\Windows\\System32\\cmd.exe";
+  PATH = "C:\\Windows\\System32;C:\\Windows";
+  PATHEXT = ".COM;.EXE;.BAT;.CMD";
   builder = "C:\\Windows\\System32\\cmd.exe";
   msys2_runtime = msys2Runtime;
   gcc_libs = gccLibs;
@@ -318,7 +345,7 @@ builtins.derivation {
     "/D"
     "/Q"
     "/C"
-    "setlocal EnableExtensions && mkdir \"%out%\\usr\" && C:\\Windows\\System32\\tar.exe -I zstd -xf \"%msys2_runtime%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -I zstd -xf \"%gcc_libs%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -I zstd -xf \"%gmp_pkg%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -I zstd -xf \"%libiconv_pkg%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -I zstd -xf \"%libintl_pkg%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -I zstd -xf \"%coreutils_pkg%\" -C \"%out%\" && \"%out%\\usr\\bin\\cat.exe\" --version > \"%out%\\coreutils-version.txt\""
+    "setlocal EnableExtensions && mkdir \"%out%\\usr\" && C:\\Windows\\System32\\tar.exe -xf \"%msys2_runtime%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%gcc_libs%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%gmp_pkg%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%libiconv_pkg%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%libintl_pkg%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%coreutils_pkg%\" -C \"%out%\" && \"%out%\\usr\\bin\\cat.exe\" --version > \"%out%\\coreutils-version.txt\""
   ];
 }
 '@
@@ -334,7 +361,7 @@ Set-Content -LiteralPath $msysExprPath -Value $msysExpr -Encoding Ascii
 try {
   Invoke-CapturedCommand -Label '1) Uninstall cleanup (idempotent preflight)' -FilePath $daemonExe -ArgumentList @('--uninstall-service') | Out-Null
 
-  Invoke-CapturedCommand -Label '2) Install service' -FilePath $daemonExe -ArgumentList @('--install-service') | Out-Null
+  Invoke-CapturedCommand -Label '2) Install service (dev mode)' -FilePath $daemonExe -ArgumentList @('--install-service', '--dev-mode') | Out-Null
   $serviceInstalled = $true
   Assert-ServiceInstalled
   Write-Host 'ASSERT: service exists, running, auto-start, LocalSystem'
