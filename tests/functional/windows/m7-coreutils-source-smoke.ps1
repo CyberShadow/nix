@@ -61,15 +61,24 @@ function Invoke-CapturedCommand {
   $old = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
   try {
-    $output = & $FilePath @ArgumentList 2>&1 | Out-String
+    $captured = New-Object System.Collections.Generic.List[string]
+    & $FilePath @ArgumentList 2>&1 | ForEach-Object {
+      $line = "$_"
+      $captured.Add($line)
+      Write-Host $line
+    }
     $exitCode = $LASTEXITCODE
   }
   finally {
     $ErrorActionPreference = $old
   }
 
+  $output = $captured -join [Environment]::NewLine
+  if ($output.Length -gt 0) {
+    $output += [Environment]::NewLine
+  }
+
   Write-Host "EXIT=$exitCode"
-  Write-Host $output
   if ($exitCode -ne 0) {
     throw "$Label failed with exit code $exitCode"
   }
@@ -272,7 +281,7 @@ $phase2ScriptLines = @(
 foreach ($pkg in $packages) {
   $pkgBindings += @"
   $($pkg.binding) = fetchFlat {
-    name = "m7-$($pkg.id)-__RUN_ID__.pkg.tar.zst";
+    name = "m7-$(($pkg.id) -replace '_', '-').pkg.tar.zst";
     url = "https://mirror.msys2.org/msys/x86_64/$($pkg.file)";
     sha256 = "$($pkg.sha256)";
   };
@@ -375,7 +384,7 @@ let
     };
 
   coreutilsSrc = fetchFlat {
-    name = "m7-coreutils-9.11-__RUN_ID__.tar.xz";
+    name = "m7-coreutils-9.11.tar.xz";
     url = "https://ftp.gnu.org/gnu/coreutils/coreutils-9.11.tar.xz";
     sha256 = "__COREUTILS_SHA__";
   };
