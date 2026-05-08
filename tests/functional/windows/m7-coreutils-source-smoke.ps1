@@ -260,7 +260,7 @@ foreach ($pkg in $packages) {
   $extractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out%"
 }
 
-$seedSteps = $extractSteps + '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt'
+$seedSteps = @('echo M7 seed script started') + $extractSteps + '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt'
 $seedScript = ($seedSteps | ForEach-Object { "$_ || exit /b 1" }) -join "`r`n"
 $seedAttrText = $seedAttrs -join "`n"
 $pkgBindingText = ($pkgBindings -join "`n") -replace '__RUN_ID__', $runId
@@ -339,7 +339,7 @@ __SEED_SCRIPT__
       "/D"
       "/Q"
       "/C"
-      "copy /Y \"%seedScriptPath%\" \"%TEMP%\\m7-seed-script.cmd\" >NUL && call \"%TEMP%\\m7-seed-script.cmd\" && del /q \"%TEMP%\\m7-seed-script.cmd\""
+      "copy /Y %seedScriptPath% %TEMP%\\m7-seed-script.cmd >NUL && call %TEMP%\\m7-seed-script.cmd && del /q %TEMP%\\m7-seed-script.cmd"
     ];
   };
 in
@@ -362,7 +362,7 @@ __SOURCE_SCRIPT__
     "/D"
     "/Q"
     "/C"
-    "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && \"%seed%\\usr\\bin\\bash.exe\" \"%sourceScriptPath%\""
+    "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && %seed%\\usr\\bin\\bash.exe %sourceScriptPath%"
   ];
 }
 '@
