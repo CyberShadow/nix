@@ -280,16 +280,16 @@ foreach ($pkg in $packages) {
   if ($phase1PackageIds -contains $pkg.id) {
     $phase1ExtractSteps += "echo M7 seed phase1 extracting $($pkg.id): $($pkg.file)"
     if ($pkg.id -eq 'ncurses') {
-      $phase1ExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/lib/terminfo/* --exclude=usr/share/terminfo/*"
+      $phase1ExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/lib/terminfo/* --exclude=usr/share/terminfo/* --exclude=usr/share/*"
     }
     else {
-      $phase1ExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out%"
+      $phase1ExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/share/*"
     }
   }
   else {
     $phase2ScriptLines += ('pkg_{0}_u="$(cygpath -u "$pkg_{0}")"' -f $pkg.id)
     $phase2ScriptLines += ('echo M7 seed phase2 extracting {0}: {1}' -f $pkg.id, $pkg.file)
-    $phase2ScriptLines += ('tar -xf "$pkg_{0}_u" -C "$out_u"' -f $pkg.id)
+    $phase2ScriptLines += ('tar -xf "$pkg_{0}_u" -C "$out_u" --exclude=''usr/share/*''' -f $pkg.id)
   }
 }
 
