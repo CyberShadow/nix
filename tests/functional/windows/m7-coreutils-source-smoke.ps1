@@ -260,17 +260,34 @@ foreach ($pkg in $packages) {
   $extractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out%"
 }
 
-$seedAssembleCmd = ($extractSteps + '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt') -join ' && '
+$seedScript = ($extractSteps + '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt') -join "`r`n"
 $seedAttrText = $seedAttrs -join "`n"
 $pkgBindingText = ($pkgBindings -join "`n") -replace '__RUN_ID__', $runId
 
-$sourceBuildCmd = @'
-setlocal EnableExtensions && set "MSYSTEM=MSYS" && set "CHERE_INVOKING=1" && set "PATH=%seed%\usr\bin;C:\Windows\System32;C:\Windows" && %seed%\usr\bin\bash.exe -lc "set -euxo pipefail; export PATH=/usr/bin; export MSYSTEM=MSYS; top=\"$(cygpath -u \"$NIX_BUILD_TOP\")\"; out_u=\"$(cygpath -u \"$out\")\"; src_tar=\"$(cygpath -u \"$coreutils_src\")\"; mkdir -p \"$top/src\" \"$top/build\" \"$out_u/usr/bin\"; tar -xJf \"$src_tar\" -C \"$top/src\" --strip-components=1; cd \"$top/build\"; \"$top/src/configure\" --build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --without-libgmp --without-libintl-prefix --without-libiconv-prefix --enable-no-install-program=uptime; make -j$(test -n \"$NIX_BUILD_CORES\" && echo \"$NIX_BUILD_CORES\" || echo 2) src/true.exe src/printf.exe; cp src/true.exe src/printf.exe \"$out_u/usr/bin/\"; \"$out_u/usr/bin/printf.exe\" --version > \"$out_u/coreutils-source-version.txt\"; { echo coreutils-src-sha256=__COREUTILS_SHA__; echo gcc-version=$(gcc --version | head -1); echo make-version=$(make --version | head -1); } > \"$out_u/build-provenance.txt\""
+$sourceScript = @'
+set -euxo pipefail
+export PATH=/usr/bin
+export MSYSTEM=MSYS
+top="$(cygpath -u "$NIX_BUILD_TOP")"
+out_u="$(cygpath -u "$out")"
+src_tar="$(cygpath -u "$coreutils_src")"
+mkdir -p "$top/src" "$top/build" "$out_u/usr/bin"
+tar -xJf "$src_tar" -C "$top/src" --strip-components=1
+cd "$top/build"
+"$top/src/configure" --build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --without-libgmp --without-libintl-prefix --without-libiconv-prefix --enable-no-install-program=uptime
+make -j$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2) src/true.exe src/printf.exe
+cp src/true.exe src/printf.exe "$out_u/usr/bin/"
+"$out_u/usr/bin/printf.exe" --version > "$out_u/coreutils-source-version.txt"
+{
+  echo coreutils-src-sha256=__COREUTILS_SHA__
+  echo gcc-version=$(gcc --version | head -1)
+  echo make-version=$(make --version | head -1)
+} > "$out_u/build-provenance.txt"
 '@
-$sourceBuildCmd = $sourceBuildCmd -replace '__COREUTILS_SHA__', $coreutilsSha
+$sourceScript = $sourceScript -replace '__COREUTILS_SHA__', $coreutilsSha
 
-$seedAssembleCmdEscaped = $seedAssembleCmd.Replace('\', '\\').Replace('"', '\"')
-$sourceBuildCmdEscaped = $sourceBuildCmd.Replace('\', '\\').Replace('"', '\"')
+$seedScriptEscaped = $seedScript.Replace("''", "'''")
+$sourceScriptEscaped = $sourceScript.Replace("''", "'''")
 
 $exprTemplate = @'
 let
@@ -313,11 +330,15 @@ __PKG_BINDINGS__
     PATHEXT = ".COM;.EXE;.BAT;.CMD";
     builder = "C:\\Windows\\System32\\cmd.exe";
 __SEED_ATTRS__
+    passAsFile = [ "seedScript" ];
+    seedScript = ''
+__SEED_SCRIPT__
+'';
     args = [
       "/D"
       "/Q"
       "/C"
-      "__SEED_ASSEMBLE_CMD__"
+      "call %seedScriptPath%"
     ];
   };
 in
@@ -332,11 +353,15 @@ builtins.derivation {
   builder = "C:\\Windows\\System32\\cmd.exe";
   seed = seed;
   coreutils_src = coreutilsSrc;
+  passAsFile = [ "sourceScript" ];
+  sourceScript = ''
+__SOURCE_SCRIPT__
+'';
   args = [
     "/D"
     "/Q"
     "/C"
-    "__SOURCE_BUILD_CMD__"
+    "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && \"%seed%\\usr\\bin\\bash.exe\" \"%sourceScriptPath%\""
   ];
 }
 '@
@@ -345,8 +370,8 @@ $expr = $exprTemplate -replace '__RUN_ID__', $runId
 $expr = $expr -replace '__COREUTILS_SHA__', $coreutilsSha
 $expr = $expr -replace '__PKG_BINDINGS__', $pkgBindingText
 $expr = $expr -replace '__SEED_ATTRS__', $seedAttrText
-$expr = $expr -replace '__SEED_ASSEMBLE_CMD__', $seedAssembleCmdEscaped
-$expr = $expr -replace '__SOURCE_BUILD_CMD__', $sourceBuildCmdEscaped
+$expr = $expr -replace '__SEED_SCRIPT__', $seedScriptEscaped
+$expr = $expr -replace '__SOURCE_SCRIPT__', $sourceScriptEscaped
 
 Set-Content -LiteralPath $exprPath -Value $expr -Encoding Ascii
 
