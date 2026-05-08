@@ -345,7 +345,7 @@ builtins.derivation {
     "/D"
     "/Q"
     "/C"
-    "setlocal EnableExtensions && mkdir \"%out%\\usr\" && C:\\Windows\\System32\\tar.exe -xf \"%msys2_runtime%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%gcc_libs%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%gmp_pkg%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%libiconv_pkg%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%libintl_pkg%\" -C \"%out%\" && C:\\Windows\\System32\\tar.exe -xf \"%coreutils_pkg%\" -C \"%out%\" && \"%out%\\usr\\bin\\cat.exe\" --version > \"%out%\\coreutils-version.txt\""
+    "setlocal EnableExtensions && mkdir %out%\\usr && C:\\Windows\\System32\\tar.exe -xf %msys2_runtime% -C %out% && C:\\Windows\\System32\\tar.exe -xf %gcc_libs% -C %out% && C:\\Windows\\System32\\tar.exe -xf %gmp_pkg% -C %out% && C:\\Windows\\System32\\tar.exe -xf %libiconv_pkg% -C %out% && C:\\Windows\\System32\\tar.exe -xf %libintl_pkg% -C %out% && C:\\Windows\\System32\\tar.exe -xf %coreutils_pkg% -C %out% && %out%\\usr\\bin\\cat.exe --version > %out%\\coreutils-version.txt"
   ];
 }
 '@
