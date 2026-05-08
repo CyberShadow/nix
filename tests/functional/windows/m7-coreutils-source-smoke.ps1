@@ -225,10 +225,6 @@ $packages = @(
   @{ id = 'gawk'; binding = 'gawkPkg'; file = 'gawk-5.4.0-1-x86_64.pkg.tar.zst'; sha256 = '618c817ac25bf81d7541d7284cff2ab6043fcf966a1ffa5638ac698a4d985076' }
   @{ id = 'findutils'; binding = 'findutilsPkg'; file = 'findutils-4.10.0-2-x86_64.pkg.tar.zst'; sha256 = 'ed3ce5a8684156dd90c98e50e34cb988867ad1462efc3c6f58170ca244d7c161' }
   @{ id = 'diffutils'; binding = 'diffutilsPkg'; file = 'diffutils-3.12-1-x86_64.pkg.tar.zst'; sha256 = '7902c8ce3d4dd69a0f5e98dc9d5c83c17b23314ba486169db57ef6e2835ce3b6' }
-  @{ id = 'gmp_devel'; binding = 'gmpDevelPkg'; file = 'gmp-devel-6.3.0-2-x86_64.pkg.tar.zst'; sha256 = '84db16bc5a2b96d1082f5cff63a513179f3e0ca63529ae041078a839459c4c0a' }
-  @{ id = 'libiconv_devel'; binding = 'libiconvDevelPkg'; file = 'libiconv-devel-1.19-1-x86_64.pkg.tar.zst'; sha256 = 'b4836f02199a2ae02d5a836d5a6dc4a174a055da79c30e256635e638b52e2c5d' }
-  @{ id = 'gettext_devel'; binding = 'gettextDevelPkg'; file = 'gettext-devel-0.22.5-1-x86_64.pkg.tar.zst'; sha256 = 'b00da358b724e259677d59684c4a922ff3cd79dc773622472da3824c7cc7eb9b' }
-  @{ id = 'pkgconf'; binding = 'pkgconfPkg'; file = 'pkgconf-2.5.1-1-x86_64.pkg.tar.zst'; sha256 = '38efd4928ac0cb06e9bd558baa533fc923c0592115bf9bd44970250f3ae2cb7e' }
   @{ id = 'gmp'; binding = 'gmpPkg'; file = 'gmp-6.3.0-2-x86_64.pkg.tar.zst'; sha256 = 'f84536138e618d47a1df2da83916cfebbd449f159ffad52f994a71060a41cf34' }
   @{ id = 'libiconv'; binding = 'libiconvPkg'; file = 'libiconv-1.19-1-x86_64.pkg.tar.zst'; sha256 = '0fa55ea2a6ccf97cf8c58b24b2615815e15e16e6e4e888091c263c2c83c5313d' }
   @{ id = 'libintl'; binding = 'libintlPkg'; file = 'libintl-0.22.5-1-x86_64.pkg.tar.zst'; sha256 = '336d66b9d95cf9c1804958f8e260762a3e83bf158ed5981f783bc772a31073cf' }
@@ -238,17 +234,14 @@ $packages = @(
   @{ id = 'mpfr'; binding = 'mpfrPkg'; file = 'mpfr-4.2.2-1-x86_64.pkg.tar.zst'; sha256 = '8f1b6c17c53e00494a488e03dfdf8fc742027ed03a5bd7b1b3a6a33f595a7498' }
   @{ id = 'zlib'; binding = 'zlibPkg'; file = 'zlib-1.3.2-1-x86_64.pkg.tar.zst'; sha256 = 'a04aa79996c57f0db936be66cf94326d7e67e9cd8dbffe4cf6e97693d0a1d9ef' }
   @{ id = 'msys2_runtime_devel'; binding = 'msys2RuntimeDevelPkg'; file = 'msys2-runtime-devel-3.6.9-1-x86_64.pkg.tar.zst'; sha256 = '2550405abd5e1703287ef2fff6bbd768cf92f9c8d593cfe5a6441c1836527aa6' }
+  @{ id = 'w32api_runtime'; binding = 'w32apiRuntimePkg'; file = 'msys2-w32api-runtime-14.0.0.r0.g9b3dd0125-1-x86_64.pkg.tar.zst'; sha256 = 'a9c5c922f5191f7e73333ea2d5392811282387986b9cb7f94a7c9156f717d4b3' }
   @{ id = 'windows_default_manifest'; binding = 'windowsDefaultManifestPkg'; file = 'windows-default-manifest-6.4-2-x86_64.pkg.tar.zst'; sha256 = '865a33d80d4e88f9aee66a755c51fa4bb0d4241063fcf72e6d0738b7c90b6a33' }
   @{ id = 'zstd'; binding = 'zstdPkg'; file = 'zstd-1.5.7-1-x86_64.pkg.tar.zst'; sha256 = '7b8ab77828c5a1efe53ebc53e3ea9d719bfbd609bf4c810eaa88d626188ed407' }
   @{ id = 'liblzma'; binding = 'liblzmaPkg'; file = 'liblzma-5.8.3-1-x86_64.pkg.tar.zst'; sha256 = '63e778c1724dfa165394ca0c021ee399cffb7be7a1c8ff43ec2a1341aaf5d8fa' }
   @{ id = 'libpcre'; binding = 'libpcrePkg'; file = 'libpcre-8.45-5-x86_64.pkg.tar.zst'; sha256 = 'b4dc2eb7795cbacaa683101d720fa67f536262497a1d89934a58f5dab8d17d17' }
   @{ id = 'libreadline'; binding = 'libreadlinePkg'; file = 'libreadline-8.3.003-1-x86_64.pkg.tar.zst'; sha256 = 'f78e11a496010305fb80b6804518d5c1257794fc87bc8caaf8c4a65d7a983dec' }
-  @{ id = 'iconv'; binding = 'iconvPkg'; file = 'iconv-1.19-1-x86_64.pkg.tar.zst'; sha256 = 'f1916b4fa349612c7edde73c2f8f50b1371d5945e7503b29169f08310d033633' }
-  @{ id = 'gettext'; binding = 'gettextPkg'; file = 'gettext-0.22.5-1-x86_64.pkg.tar.zst'; sha256 = 'b31ab065c3538ecb1fb6ab48ab2b3049243d6d9e585331c882f38326eefc1831' }
   @{ id = 'libzstd'; binding = 'libzstdPkg'; file = 'libzstd-1.5.7-1-x86_64.pkg.tar.zst'; sha256 = '5e370b2e725a0a7e5ff58d84653c9a0cd5a10b9cfe930f2d949a28ad2a11c1f2' }
   @{ id = 'ncurses'; binding = 'ncursesPkg'; file = 'ncurses-6.6-1-x86_64.pkg.tar.zst'; sha256 = '15748b99784cdafc4916c21f81a55d46b93f59b7c92840acc14ea7717df1c42f' }
-  @{ id = 'libgettextpo'; binding = 'libgettextpoPkg'; file = 'libgettextpo-0.22.5-1-x86_64.pkg.tar.zst'; sha256 = 'a9f3ef6b3712e20f0dc6eecaf8c2ec6aff5f259b2dbe87422a0aaca7b27c98d5' }
-  @{ id = 'libasprintf'; binding = 'libasprintfPkg'; file = 'libasprintf-0.22.5-1-x86_64.pkg.tar.zst'; sha256 = 'fdd59ae72d355ae1c5615f12429493611782f3e38bf1f7ca9ca83b61fcfb6c26' }
 )
 
 $pkgBindings = @()
@@ -272,11 +265,7 @@ $bootstrapPackageIds = @(
   'sed'
 )
 $bootstrapExtractSteps = @()
-$phase2ScriptLines = @(
-  'set -euxo pipefail',
-  'export PATH=/usr/bin',
-  'out_u="$(cygpath -u "$out")"'
-)
+$seedExtractSteps = @()
 
 foreach ($pkg in $packages) {
   $pkgBindings += @"
@@ -292,18 +281,27 @@ foreach ($pkg in $packages) {
     if ($pkg.id -eq 'ncurses') {
       $bootstrapExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/lib/terminfo/* --exclude=usr/share/terminfo/* --exclude=usr/share/*"
     }
+    elseif ($pkg.id -eq 'gcc') {
+      $bootstrapExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/share/* --exclude=usr/lib/gcc/*/*/include/c++/* --exclude=usr/lib/gcc/*/*/include/objc/* --exclude=usr/lib/gcc/*/*/include/objc --exclude=usr/lib/gcc/*/*/plugin/* --exclude=usr/lib/gcc/*/*/finclude/* --exclude=usr/bin/*++*.exe --exclude=usr/bin/g++.exe --exclude=usr/bin/c++.exe"
+    }
     else {
       $bootstrapExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/share/*"
     }
   }
   $seedAttrs += "  pkg_$($pkg.id) = $($pkg.binding);"
-  $phase2ScriptLines += ('pkg_{0}_u="$(cygpath -u "$pkg_{0}")"' -f $pkg.id)
-  $phase2ScriptLines += ('echo M7 seed phase2 extracting {0}: {1}' -f $pkg.id, $pkg.file)
+  $seedExtractSteps += "echo M7 seed extracting $($pkg.id): $($pkg.file)"
   if ($pkg.id -eq 'ncurses') {
-    $phase2ScriptLines += ('tar -xf "$pkg_{0}_u" -C "$out_u" --exclude=''usr/lib/terminfo/*'' --exclude=''usr/share/terminfo/*'' --exclude=''usr/share/*''' -f $pkg.id)
+    $seedExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/lib/terminfo/* --exclude=usr/share/terminfo/* --exclude=usr/share/*"
+  }
+  elseif ($pkg.id -eq 'gcc') {
+    $seedExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/share/* --exclude=usr/lib/gcc/*/*/include/c++/* --exclude=usr/lib/gcc/*/*/include/objc/* --exclude=usr/lib/gcc/*/*/include/objc --exclude=usr/lib/gcc/*/*/plugin/* --exclude=usr/lib/gcc/*/*/finclude/* --exclude=usr/bin/*++*.exe --exclude=usr/bin/g++.exe --exclude=usr/bin/c++.exe"
+  }
+  elseif ($pkg.id -eq 'w32api_runtime') {
+    $seedExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/share/* --exclude=usr/lib/w32api/lib*.a"
+    $seedExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% usr/lib/w32api/libadvapi32.a usr/lib/w32api/libshell32.a usr/lib/w32api/libuser32.a usr/lib/w32api/libkernel32.a usr/lib/w32api/libuuid.a usr/lib/w32api/libntdll.a usr/lib/w32api/libws2_32.a usr/lib/w32api/libpsapi.a usr/lib/w32api/libbcrypt.a usr/lib/w32api/libcrypt32.a"
   }
   else {
-    $phase2ScriptLines += ('tar -xf "$pkg_{0}_u" -C "$out_u" --exclude=''usr/share/*''' -f $pkg.id)
+    $seedExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/share/*"
   }
 }
 
@@ -322,13 +320,30 @@ $seedSteps = @(
   'echo M7 seed script started',
   'mkdir %out%\usr',
   'mkdir %out%\tmp',
-  'echo M7 seed running extraction via bootstrapSeed tools',
-  'for /f "delims=" %%I in (''%bootstrapSeed%\usr\bin\cygpath.exe -u "%seedPhase2ScriptPath%"'') do set "seedPhase2ScriptUnix=%%I"',
-  '%bootstrapSeed%\usr\bin\bash.exe "%seedPhase2ScriptUnix%"',
+  'echo M7 seed extracting with Windows tar',
+  'set "PATH=C:\Windows\System32;C:\Windows"',
+  'set "MSYS=winsymlinks:nativestrict"',
+  'set "MSYS2_ARG_CONV_EXCL=*"'
+) + $seedExtractSteps + @(
+  'set "gccInclude=%out%\usr\lib\gcc\x86_64-pc-cygwin\15.2.0\include"',
+  'if exist "%gccInclude%\*intrin.h" del /q "%gccInclude%\*intrin.h"',
+  'if exist "%gccInclude%\avx*.h" del /q "%gccInclude%\avx*.h"',
+  'if exist "%gccInclude%\amx*.h" del /q "%gccInclude%\amx*.h"',
+  'if exist "%gccInclude%\bmi*.h" del /q "%gccInclude%\bmi*.h"',
+  'if exist "%gccInclude%\emmintrin.h" del /q "%gccInclude%\emmintrin.h"',
+  'if exist "%gccInclude%\xmmintrin.h" del /q "%gccInclude%\xmmintrin.h"',
+  'if exist "%gccInclude%\pmmintrin.h" del /q "%gccInclude%\pmmintrin.h"',
+  'if exist "%gccInclude%\tmmintrin.h" del /q "%gccInclude%\tmmintrin.h"',
+  'if exist "%gccInclude%\smmintrin.h" del /q "%gccInclude%\smmintrin.h"',
+  'if exist "%gccInclude%\wmmintrin.h" del /q "%gccInclude%\wmmintrin.h"',
+  'if exist "%gccInclude%\immintrin.h" del /q "%gccInclude%\immintrin.h"',
+  'if exist "%gccInclude%\x86gprintrin.h" del /q "%gccInclude%\x86gprintrin.h"',
+  'echo M7 seed pruned gcc intrinsic headers',
+  'if exist "%out%\usr\lib\w32api\lib*.a" dir /b "%out%\usr\lib\w32api\lib*.a"',
+  'if exist "%out%\usr\lib\w32api\libwkssvc.a" (echo M7 seed unexpected w32api libwkssvc.a present & exit /b 1)',
   '%bootstrapSeed%\usr\bin\bash.exe --version > %out%\seed-version.txt'
 )
 $seedScript = ($seedSteps | ForEach-Object { "$_ || exit /b 1" }) -join "`r`n"
-$seedPhase2Script = $phase2ScriptLines -join "`n"
 $bootstrapSeedAttrText = $bootstrapSeedAttrs -join "`n"
 $seedAttrText = $seedAttrs -join "`n"
 $pkgBindingText = ($pkgBindings -join "`n") -replace '__RUN_ID__', $runId
@@ -342,9 +357,129 @@ out_u="$(cygpath -u "$out")"
 src_tar="$(cygpath -u "$coreutils_src")"
 mkdir -p "$top/src" "$top/build" "$out_u/usr/bin"
 tar -xJf "$src_tar" -C "$top/src" --strip-components=1
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  sed -i -E "s/^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__/#if 0 \\/\\* M7 headerless PoC: disable Cygwin Win32 locale fallback *\\//g" "$top/src/lib/localcharset.c"
+fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  echo "M7 localcharset patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+if ! grep -q "M7 headerless PoC: disable Cygwin Win32 locale fallback" "$top/src/lib/localcharset.c"; then
+  echo "M7 localcharset patch failed: marker missing"
+  exit 1
+fi
+localename_before="$(grep -c "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/lib/localename-unsafe.c" || true)"
+if test "$localename_before" -eq 0; then
+  echo "M7 localename patch failed: expected WinNLS guard not found"
+  exit 1
+fi
+sed -i "s/defined WINDOWS_NATIVE || defined __CYGWIN__/defined WINDOWS_NATIVE/g" "$top/src/lib/localename-unsafe.c"
+if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/lib/localename-unsafe.c"; then
+  echo "M7 localename patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+echo "M7 patched coreutils gnulib Cygwin Win32 locale fallbacks for headerless PoC"
+if ! grep -q "#include <string.h>" "$top/src/lib/mbbuf.h"; then
+  sed -i "/^#include <stddef.h>$/a #include <string.h>" "$top/src/lib/mbbuf.h"
+  echo "M7 patched mbbuf.h to include <string.h> for memmove declaration"
+fi
 cd "$top/build"
-"$top/src/configure" --build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --without-libgmp --without-libintl-prefix --without-libiconv-prefix --enable-no-install-program=uptime
-make -j$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2) src/true.exe src/printf.exe
+which gcc || true
+gcc --version || true
+gcc -v || true
+which ld || true
+ld --version || true
+ls -la /usr/lib /usr/lib/gcc/x86_64-pc-cygwin/15.2.0 /usr/x86_64-pc-cygwin/lib 2>/dev/null || true
+cat > "$top/build/m7-cc-probe.c" <<'EOF'
+int main(void){return 0;}
+EOF
+if gcc -v "$top/build/m7-cc-probe.c" -o "$top/build/m7-cc-probe.exe"; then
+  :
+else
+  probe_status=$?
+  echo 'M7 gcc probe failed'
+  exit "$probe_status"
+fi
+export ac_cv_header_windows_h=no
+export gl_cv_header_windows_h=no
+if ! "$top/src/configure" --build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --without-libgmp --without-libintl-prefix --without-libiconv-prefix --enable-no-install-program=uptime; then
+  echo 'M7 configure failed; config.log follows'
+  test -f config.log && cat config.log
+  exit 1
+fi
+mkdir -p "$top/build/lib"
+cat > "$top/build/lib/windows.h" <<'EOF'
+#ifndef M7_WINDOWS_H_STUB
+#define M7_WINDOWS_H_STUB
+#ifndef WINAPI
+# define WINAPI
+#endif
+#ifndef CALLBACK
+# define CALLBACK
+#endif
+typedef int BOOL;
+typedef unsigned int UINT;
+typedef unsigned long DWORD;
+typedef unsigned short WORD;
+typedef unsigned short LANGID;
+typedef unsigned long LCID;
+#ifndef DRIVE_UNKNOWN
+# define DRIVE_UNKNOWN 0
+#endif
+#ifndef DRIVE_NO_ROOT_DIR
+# define DRIVE_NO_ROOT_DIR 1
+#endif
+#ifndef DRIVE_REMOVABLE
+# define DRIVE_REMOVABLE 2
+#endif
+#ifndef DRIVE_FIXED
+# define DRIVE_FIXED 3
+#endif
+#ifndef DRIVE_REMOTE
+# define DRIVE_REMOTE 4
+#endif
+#ifndef DRIVE_CDROM
+# define DRIVE_CDROM 5
+#endif
+#ifndef DRIVE_RAMDISK
+# define DRIVE_RAMDISK 6
+#endif
+UINT WINAPI GetDriveTypeA(const char *);
+#ifndef GetDriveType
+# define GetDriveType GetDriveTypeA
+#endif
+static inline unsigned int GetACP(void) { return 65001u; }
+#endif
+EOF
+make V=1 lib/locale.h lib/string.h lib/sys/stat.h lib/stdcountof.h lib/uchar.h lib/wchar.h lib/time.h lib/obstack.h lib/pthread.h lib/errno.h
+test -f lib/locale.h
+test -f lib/string.h
+test -f lib/sys/stat.h
+test -f lib/stdcountof.h
+test -f lib/uchar.h
+test -f lib/wchar.h
+test -f lib/time.h
+test -f lib/obstack.h
+test -f lib/pthread.h
+test -f lib/errno.h
+grep -n 'setlocale_null.h' lib/locale.h || true
+grep -n 'streq' lib/string.h | head || true
+grep -n 'S_TYPEISTMO' lib/sys/stat.h || true
+grep -n 'stdc_countof\|stdcountof' lib/stdcountof.h | head || true
+grep -n 'mbszero' lib/uchar.h lib/wchar.h | head || true
+grep -n 'timezone_t' lib/time.h | head || true
+grep -n 'obstack' lib/obstack.h | head || true
+grep -n 'PTHREAD_MUTEX_STALLED\|PTHREAD_MUTEX_ROBUST' lib/pthread.h | head || true
+grep -n 'ENOTSUP\|EINVAL' lib/errno.h | head || true
+echo 'M7 generated header presence before make'
+for p in lib/config.h config.h lib/setlocale_null.h lib/sys/stat.h lib/string.h lib/locale.h; do
+  if test -f "$p"; then
+    echo "present: $p"
+  else
+    echo "missing: $p"
+  fi
+done
+make V=1 -j$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2) CPPFLAGS="-include $top/src/lib/arg-nonnull.h -I$top/build/lib -I$top/src/lib" src/true.exe src/printf.exe
 cp src/true.exe src/printf.exe "$out_u/usr/bin/"
 "$out_u/usr/bin/printf.exe" --version > "$out_u/coreutils-source-version.txt"
 {
@@ -357,7 +492,6 @@ $sourceScript = $sourceScript -replace '__COREUTILS_SHA__', $coreutilsSha
 
 $bootstrapSeedScriptEscaped = $bootstrapSeedScript.Replace("''", "'''")
 $seedScriptEscaped = $seedScript.Replace("''", "'''")
-$seedPhase2ScriptEscaped = $seedPhase2Script.Replace("''", "'''")
 $sourceScriptEscaped = $sourceScript.Replace("''", "'''")
 
 $exprTemplate = @'
@@ -424,12 +558,9 @@ __BOOTSTRAP_SEED_SCRIPT__
     builder = "C:\\Windows\\System32\\cmd.exe";
 __SEED_ATTRS__
     bootstrapSeed = bootstrapSeed;
-    passAsFile = [ "seedScript" "seedPhase2Script" ];
+    passAsFile = [ "seedScript" ];
     seedScript = ''
 __SEED_SCRIPT__
-'';
-    seedPhase2Script = ''
-__SEED_PHASE2_SCRIPT__
 '';
     args = [
       "/D"
@@ -470,7 +601,6 @@ $expr = $expr -replace '__BOOTSTRAP_SEED_ATTRS__', $bootstrapSeedAttrText
 $expr = $expr -replace '__BOOTSTRAP_SEED_SCRIPT__', $bootstrapSeedScriptEscaped
 $expr = $expr -replace '__SEED_ATTRS__', $seedAttrText
 $expr = $expr -replace '__SEED_SCRIPT__', $seedScriptEscaped
-$expr = $expr -replace '__SEED_PHASE2_SCRIPT__', $seedPhase2ScriptEscaped
 $expr = $expr -replace '__SOURCE_SCRIPT__', $sourceScriptEscaped
 
 Set-Content -LiteralPath $exprPath -Value $expr -Encoding Ascii
