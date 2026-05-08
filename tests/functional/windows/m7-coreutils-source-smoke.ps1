@@ -257,7 +257,12 @@ foreach ($pkg in $packages) {
 "@
   $seedAttrs += "  pkg_$($pkg.id) = $($pkg.binding);"
   $extractSteps += "echo M7 seed extracting $($pkg.id): $($pkg.file)"
-  $extractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out%"
+  if ($pkg.id -eq 'ncurses') {
+    $extractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/lib/terminfo/*"
+  }
+  else {
+    $extractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out%"
+  }
 }
 
 $seedSteps = @('echo M7 seed script started') + $extractSteps + '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt'
