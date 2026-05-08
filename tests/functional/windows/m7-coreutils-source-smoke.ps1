@@ -243,8 +243,9 @@ $packages = @(
 )
 
 $pkgBindings = @()
+$bootstrapSeedAttrs = @()
 $seedAttrs = @()
-$phase1PackageIds = @(
+$bootstrapPackageIds = @(
   'msys2_runtime',
   'gcc_libs',
   'libiconv',
@@ -261,7 +262,7 @@ $phase1PackageIds = @(
   'tar',
   'sed'
 )
-$phase1ExtractSteps = @()
+$bootstrapExtractSteps = @()
 $phase2ScriptLines = @(
   'set -euxo pipefail',
   'export PATH=/usr/bin',
@@ -276,36 +277,50 @@ foreach ($pkg in $packages) {
     sha256 = "$($pkg.sha256)";
   };
 "@
-  $seedAttrs += "  pkg_$($pkg.id) = $($pkg.binding);"
-  if ($phase1PackageIds -contains $pkg.id) {
-    $phase1ExtractSteps += "echo M7 seed phase1 extracting $($pkg.id): $($pkg.file)"
+  if ($bootstrapPackageIds -contains $pkg.id) {
+    $bootstrapSeedAttrs += "  pkg_$($pkg.id) = $($pkg.binding);"
+    $bootstrapExtractSteps += "echo M7 bootstrap seed extracting $($pkg.id): $($pkg.file)"
     if ($pkg.id -eq 'ncurses') {
-      $phase1ExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/lib/terminfo/* --exclude=usr/share/terminfo/* --exclude=usr/share/*"
+      $bootstrapExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/lib/terminfo/* --exclude=usr/share/terminfo/* --exclude=usr/share/*"
     }
     else {
-      $phase1ExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/share/*"
+      $bootstrapExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/share/*"
     }
   }
+  $seedAttrs += "  pkg_$($pkg.id) = $($pkg.binding);"
+  $phase2ScriptLines += ('pkg_{0}_u="$(cygpath -u "$pkg_{0}")"' -f $pkg.id)
+  $phase2ScriptLines += ('echo M7 seed phase2 extracting {0}: {1}' -f $pkg.id, $pkg.file)
+  if ($pkg.id -eq 'ncurses') {
+    $phase2ScriptLines += ('tar -xf "$pkg_{0}_u" -C "$out_u" --exclude=''usr/lib/terminfo/*'' --exclude=''usr/share/terminfo/*'' --exclude=''usr/share/*''' -f $pkg.id)
+  }
   else {
-    $phase2ScriptLines += ('pkg_{0}_u="$(cygpath -u "$pkg_{0}")"' -f $pkg.id)
-    $phase2ScriptLines += ('echo M7 seed phase2 extracting {0}: {1}' -f $pkg.id, $pkg.file)
     $phase2ScriptLines += ('tar -xf "$pkg_{0}_u" -C "$out_u" --exclude=''usr/share/*''' -f $pkg.id)
   }
 }
+
+$bootstrapSeedSteps = @(
+  'setlocal EnableExtensions',
+  'echo M7 bootstrap seed script started',
+  'mkdir %out%\usr',
+  'mkdir %out%\tmp'
+) + $bootstrapExtractSteps + @(
+  '%out%\usr\bin\bash.exe --version > %out%\bootstrap-seed-version.txt'
+)
+$bootstrapSeedScript = ($bootstrapSeedSteps | ForEach-Object { "$_ || exit /b 1" }) -join "`r`n"
 
 $seedSteps = @(
   'setlocal EnableExtensions',
   'echo M7 seed script started',
   'mkdir %out%\usr',
-  'mkdir %out%\tmp'
-) + $phase1ExtractSteps + @(
-  'echo M7 seed phase1 complete; running phase2 via MSYS tar'
-  'for /f "delims=" %%I in (''%out%\usr\bin\cygpath.exe -u "%seedPhase2ScriptPath%"'') do set "seedPhase2ScriptUnix=%%I"'
-  '%out%\usr\bin\bash.exe "%seedPhase2ScriptUnix%"'
-  '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt'
+  'mkdir %out%\tmp',
+  'echo M7 seed running extraction via bootstrapSeed tools',
+  'for /f "delims=" %%I in (''%bootstrapSeed%\usr\bin\cygpath.exe -u "%seedPhase2ScriptPath%"'') do set "seedPhase2ScriptUnix=%%I"',
+  '%bootstrapSeed%\usr\bin\bash.exe "%seedPhase2ScriptUnix%"',
+  '%bootstrapSeed%\usr\bin\bash.exe --version > %out%\seed-version.txt'
 )
 $seedScript = ($seedSteps | ForEach-Object { "$_ || exit /b 1" }) -join "`r`n"
 $seedPhase2Script = $phase2ScriptLines -join "`n"
+$bootstrapSeedAttrText = $bootstrapSeedAttrs -join "`n"
 $seedAttrText = $seedAttrs -join "`n"
 $pkgBindingText = ($pkgBindings -join "`n") -replace '__RUN_ID__', $runId
 
@@ -331,6 +346,7 @@ cp src/true.exe src/printf.exe "$out_u/usr/bin/"
 '@
 $sourceScript = $sourceScript -replace '__COREUTILS_SHA__', $coreutilsSha
 
+$bootstrapSeedScriptEscaped = $bootstrapSeedScript.Replace("''", "'''")
 $seedScriptEscaped = $seedScript.Replace("''", "'''")
 $seedPhase2ScriptEscaped = $seedPhase2Script.Replace("''", "'''")
 $sourceScriptEscaped = $sourceScript.Replace("''", "'''")
@@ -366,6 +382,28 @@ let
 
 __PKG_BINDINGS__
 
+  bootstrapSeed = builtins.derivation {
+    name = "m7-msys2-bootstrap-seed-__RUN_ID__";
+    system = builtins.currentSystem;
+    SystemRoot = "C:\\Windows";
+    windir = "C:\\Windows";
+    ComSpec = "C:\\Windows\\System32\\cmd.exe";
+    PATH = "C:\\Windows\\System32;C:\\Windows";
+    PATHEXT = ".COM;.EXE;.BAT;.CMD";
+    builder = "C:\\Windows\\System32\\cmd.exe";
+__BOOTSTRAP_SEED_ATTRS__
+    passAsFile = [ "bootstrapSeedScript" ];
+    bootstrapSeedScript = ''
+__BOOTSTRAP_SEED_SCRIPT__
+'';
+    args = [
+      "/D"
+      "/Q"
+      "/C"
+      "copy /Y %bootstrapSeedScriptPath% %TEMP%\\m7-bootstrap-seed-script.cmd >NUL && call %TEMP%\\m7-bootstrap-seed-script.cmd && del /q %TEMP%\\m7-bootstrap-seed-script.cmd"
+    ];
+  };
+
   seed = builtins.derivation {
     name = "m7-msys2-build-seed-__RUN_ID__";
     system = builtins.currentSystem;
@@ -376,6 +414,7 @@ __PKG_BINDINGS__
     PATHEXT = ".COM;.EXE;.BAT;.CMD";
     builder = "C:\\Windows\\System32\\cmd.exe";
 __SEED_ATTRS__
+    bootstrapSeed = bootstrapSeed;
     passAsFile = [ "seedScript" "seedPhase2Script" ];
     seedScript = ''
 __SEED_SCRIPT__
@@ -418,6 +457,8 @@ __SOURCE_SCRIPT__
 $expr = $exprTemplate -replace '__RUN_ID__', $runId
 $expr = $expr -replace '__COREUTILS_SHA__', $coreutilsSha
 $expr = $expr -replace '__PKG_BINDINGS__', $pkgBindingText
+$expr = $expr -replace '__BOOTSTRAP_SEED_ATTRS__', $bootstrapSeedAttrText
+$expr = $expr -replace '__BOOTSTRAP_SEED_SCRIPT__', $bootstrapSeedScriptEscaped
 $expr = $expr -replace '__SEED_ATTRS__', $seedAttrText
 $expr = $expr -replace '__SEED_SCRIPT__', $seedScriptEscaped
 $expr = $expr -replace '__SEED_PHASE2_SCRIPT__', $seedPhase2ScriptEscaped
