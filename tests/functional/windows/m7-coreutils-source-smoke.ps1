@@ -244,7 +244,29 @@ $packages = @(
 
 $pkgBindings = @()
 $seedAttrs = @()
-$extractSteps = @('setlocal EnableExtensions', 'mkdir %out%\usr', 'mkdir %out%\tmp')
+$phase1PackageIds = @(
+  'msys2_runtime',
+  'gcc_libs',
+  'libiconv',
+  'libintl',
+  'libreadline',
+  'ncurses',
+  'liblzma',
+  'libzstd',
+  'zlib',
+  'zstd',
+  'xz',
+  'bash',
+  'coreutils',
+  'tar',
+  'sed'
+)
+$phase1ExtractSteps = @()
+$phase2ScriptLines = @(
+  'set -euxo pipefail',
+  'export PATH=/usr/bin',
+  'out_u="$(cygpath -u "$out")"'
+)
 
 foreach ($pkg in $packages) {
   $pkgBindings += @"
@@ -255,17 +277,35 @@ foreach ($pkg in $packages) {
   };
 "@
   $seedAttrs += "  pkg_$($pkg.id) = $($pkg.binding);"
-  $extractSteps += "echo M7 seed extracting $($pkg.id): $($pkg.file)"
-  if ($pkg.id -eq 'ncurses') {
-    $extractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/lib/terminfo/* --exclude=usr/share/terminfo/*"
+  if ($phase1PackageIds -contains $pkg.id) {
+    $phase1ExtractSteps += "echo M7 seed phase1 extracting $($pkg.id): $($pkg.file)"
+    if ($pkg.id -eq 'ncurses') {
+      $phase1ExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out% --exclude=usr/lib/terminfo/* --exclude=usr/share/terminfo/*"
+    }
+    else {
+      $phase1ExtractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out%"
+    }
   }
   else {
-    $extractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out%"
+    $phase2ScriptLines += ('pkg_{0}_u="$(cygpath -u "$pkg_{0}")"' -f $pkg.id)
+    $phase2ScriptLines += ('echo M7 seed phase2 extracting {0}: {1}' -f $pkg.id, $pkg.file)
+    $phase2ScriptLines += ('tar -xf "$pkg_{0}_u" -C "$out_u"' -f $pkg.id)
   }
 }
 
-$seedSteps = @('echo M7 seed script started') + $extractSteps + '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt'
+$seedSteps = @(
+  'setlocal EnableExtensions',
+  'echo M7 seed script started',
+  'mkdir %out%\usr',
+  'mkdir %out%\tmp'
+) + $phase1ExtractSteps + @(
+  'echo M7 seed phase1 complete; running phase2 via MSYS tar'
+  'for /f "delims=" %%I in (''%out%\usr\bin\cygpath.exe -u "%seedPhase2ScriptPath%"'') do set "seedPhase2ScriptUnix=%%I"'
+  '%out%\usr\bin\bash.exe "%seedPhase2ScriptUnix%"'
+  '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt'
+)
 $seedScript = ($seedSteps | ForEach-Object { "$_ || exit /b 1" }) -join "`r`n"
+$seedPhase2Script = $phase2ScriptLines -join "`n"
 $seedAttrText = $seedAttrs -join "`n"
 $pkgBindingText = ($pkgBindings -join "`n") -replace '__RUN_ID__', $runId
 
@@ -292,6 +332,7 @@ cp src/true.exe src/printf.exe "$out_u/usr/bin/"
 $sourceScript = $sourceScript -replace '__COREUTILS_SHA__', $coreutilsSha
 
 $seedScriptEscaped = $seedScript.Replace("''", "'''")
+$seedPhase2ScriptEscaped = $seedPhase2Script.Replace("''", "'''")
 $sourceScriptEscaped = $sourceScript.Replace("''", "'''")
 
 $exprTemplate = @'
@@ -335,9 +376,12 @@ __PKG_BINDINGS__
     PATHEXT = ".COM;.EXE;.BAT;.CMD";
     builder = "C:\\Windows\\System32\\cmd.exe";
 __SEED_ATTRS__
-    passAsFile = [ "seedScript" ];
+    passAsFile = [ "seedScript" "seedPhase2Script" ];
     seedScript = ''
 __SEED_SCRIPT__
+'';
+    seedPhase2Script = ''
+__SEED_PHASE2_SCRIPT__
 '';
     args = [
       "/D"
@@ -376,6 +420,7 @@ $expr = $expr -replace '__COREUTILS_SHA__', $coreutilsSha
 $expr = $expr -replace '__PKG_BINDINGS__', $pkgBindingText
 $expr = $expr -replace '__SEED_ATTRS__', $seedAttrText
 $expr = $expr -replace '__SEED_SCRIPT__', $seedScriptEscaped
+$expr = $expr -replace '__SEED_PHASE2_SCRIPT__', $seedPhase2ScriptEscaped
 $expr = $expr -replace '__SOURCE_SCRIPT__', $sourceScriptEscaped
 
 Set-Content -LiteralPath $exprPath -Value $expr -Encoding Ascii
