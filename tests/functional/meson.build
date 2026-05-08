@@ -178,6 +178,7 @@ suites = [
       'extra-sandbox-profile.sh',
       'help.sh',
       'symlinks.sh',
+      'windows-flat-fod-registration.sh',
       'external-builders.sh',
       'delete-no-keep.sh',
     ],

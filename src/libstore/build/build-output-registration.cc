@@ -492,7 +492,12 @@ SingleDrvOutputs registerBuildOutputs(BuildOutputContext ctx)
 
                 [&](const DerivationOutput::CAFixed & dof) {
                     auto & wanted = dof.ca.hash;
+#ifndef _WIN32
                     moveOutputToTempDir();
+#else
+                    if (dof.ca.method.getFileIngestionMethod() != FileIngestionMethod::Flat)
+                        moveOutputToTempDir();
+#endif
                     return newInfoFromCA(
                         DerivationOutput::CAFloating{
                             .method = dof.ca.method,
