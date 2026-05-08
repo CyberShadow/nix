@@ -261,7 +261,7 @@ foreach ($pkg in $packages) {
 }
 
 $seedSteps = $extractSteps + '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt'
-$seedScript = ($seedSteps | ForEach-Object { "$_ || exit /b %errorlevel%" }) -join "`r`n"
+$seedScript = ($seedSteps | ForEach-Object { "$_ || exit /b 1" }) -join "`r`n"
 $seedAttrText = $seedAttrs -join "`n"
 $pkgBindingText = ($pkgBindings -join "`n") -replace '__RUN_ID__', $runId
 
@@ -339,7 +339,7 @@ __SEED_SCRIPT__
       "/D"
       "/Q"
       "/C"
-      "set \"seedScriptCmd=%TEMP%\\m7-seed-%RANDOM%-%RANDOM%.cmd\" && copy /Y \"%seedScriptPath%\" \"%seedScriptCmd%\" >NUL && call \"%seedScriptCmd%\" && del /q \"%seedScriptCmd%\""
+      "copy /Y \"%seedScriptPath%\" \"%TEMP%\\m7-seed-script.cmd\" >NUL && call \"%TEMP%\\m7-seed-script.cmd\" && del /q \"%TEMP%\\m7-seed-script.cmd\""
     ];
   };
 in
