@@ -260,7 +260,8 @@ foreach ($pkg in $packages) {
   $extractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out%"
 }
 
-$seedScript = ($extractSteps + '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt') -join "`r`n"
+$seedSteps = $extractSteps + '%out%\usr\bin\bash.exe --version > %out%\seed-version.txt'
+$seedScript = ($seedSteps | ForEach-Object { "$_ || exit /b %errorlevel%" }) -join "`r`n"
 $seedAttrText = $seedAttrs -join "`n"
 $pkgBindingText = ($pkgBindings -join "`n") -replace '__RUN_ID__', $runId
 
@@ -338,7 +339,7 @@ __SEED_SCRIPT__
       "/D"
       "/Q"
       "/C"
-      "call %seedScriptPath%"
+      "set \"seedScriptCmd=%TEMP%\\m7-seed-%RANDOM%-%RANDOM%.cmd\" && copy /Y \"%seedScriptPath%\" \"%seedScriptCmd%\" >NUL && call \"%seedScriptCmd%\" && del /q \"%seedScriptCmd%\""
     ];
   };
 in
