@@ -134,7 +134,7 @@ builtins.derivation {
     "/Q"
     "/V:ON"
     "/C"
-    "set \"payload=%TEMP%\\m6-flat-fod-payload-__RUN_ID__.txt\" && echo flat-fod-direct-out-ok>\"!payload!\" && set \"url=file:///!payload:\\=/!\" && C:\\Windows\\System32\\curl.exe -fL \"!url!\" -o \"%out%\""
+    "set \"payload=%TEMP%\\m6-flat-fod-payload-__RUN_ID__.txt\" && echo flat-fod-direct-out-ok>\"!payload!\" && set \"url=file:///!payload:\\=/!\" && C:\\Windows\\System32\\curl.exe -fL \"!url!\" -o %out%"
   ];
 }
 '@
@@ -154,7 +154,7 @@ builtins.derivation {
     "/Q"
     "/V:ON"
     "/C"
-    "set \"payload=%TEMP%\\m6-flat-fod-payload-__RUN_ID__.txt\" && echo flat-fod-direct-out-ok>\"!payload!\" && set \"url=file:///!payload:\\=/!\" && C:\\Windows\\System32\\curl.exe -fL \"!url!\" -o \"%out%\""
+    "set \"payload=%TEMP%\\m6-flat-fod-payload-__RUN_ID__.txt\" && echo flat-fod-direct-out-ok>\"!payload!\" && set \"url=file:///!payload:\\=/!\" && C:\\Windows\\System32\\curl.exe -fL \"!url!\" -o %out%"
   ];
   outputHashAlgo = "sha256";
   outputHashMode = "flat";

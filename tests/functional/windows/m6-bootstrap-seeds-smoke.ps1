@@ -201,7 +201,7 @@ builtins.derivation {
     "/D"
     "/Q"
     "/C"
-    "C:\\Windows\\System32\\curl.exe -fL __VS_URL__ -o \"%out%\""
+    "C:\\Windows\\System32\\curl.exe -fL __VS_URL__ -o %out%"
   ];
   outputHashAlgo = "sha256";
   outputHashMode = "flat";
@@ -224,7 +224,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/msys2-runtime-3.6.9-1-x86_64.pkg.tar.zst -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/msys2-runtime-3.6.9-1-x86_64.pkg.tar.zst -o %out%"
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -243,7 +243,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/gcc-libs-15.2.0-1-x86_64.pkg.tar.zst -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/gcc-libs-15.2.0-1-x86_64.pkg.tar.zst -o %out%"
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -262,7 +262,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/gmp-6.3.0-2-x86_64.pkg.tar.zst -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/gmp-6.3.0-2-x86_64.pkg.tar.zst -o %out%"
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -281,7 +281,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/libiconv-1.19-1-x86_64.pkg.tar.zst -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/libiconv-1.19-1-x86_64.pkg.tar.zst -o %out%"
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -300,7 +300,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/libintl-0.22.5-1-x86_64.pkg.tar.zst -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/libintl-0.22.5-1-x86_64.pkg.tar.zst -o %out%"
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
@@ -319,7 +319,7 @@ let
       "/D"
       "/Q"
       "/C"
-      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/coreutils-8.32-5-x86_64.pkg.tar.zst -o \"%out%\""
+      "C:\\Windows\\System32\\curl.exe -fL https://mirror.msys2.org/msys/x86_64/coreutils-8.32-5-x86_64.pkg.tar.zst -o %out%"
     ];
     outputHashAlgo = "sha256";
     outputHashMode = "flat";
