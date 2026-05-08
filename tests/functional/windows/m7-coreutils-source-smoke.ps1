@@ -246,7 +246,7 @@ $packages = @(
 
 $pkgBindings = @()
 $seedAttrs = @()
-$extractSteps = @('setlocal EnableExtensions', 'mkdir %out%\usr')
+$extractSteps = @('setlocal EnableExtensions', 'mkdir %out%\usr', 'mkdir %out%\tmp')
 
 foreach ($pkg in $packages) {
   $pkgBindings += @"
@@ -257,6 +257,7 @@ foreach ($pkg in $packages) {
   };
 "@
   $seedAttrs += "  pkg_$($pkg.id) = $($pkg.binding);"
+  $extractSteps += "echo M7 seed extracting $($pkg.id): $($pkg.file)"
   $extractSteps += "C:\\Windows\\System32\\tar.exe -xf %pkg_$($pkg.id)% -C %out%"
 }
 
