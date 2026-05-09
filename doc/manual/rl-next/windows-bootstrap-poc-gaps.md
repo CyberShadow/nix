@@ -4,7 +4,7 @@ prs: []
 ---
 
 The native Windows bootstrap smoke tests are intentionally still a proof of concept.
-The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep -> diffutils`), with M12 validating at least `diff.exe` and `cmp.exe`, but it leaves several deliberate gaps before this should be treated as a reusable package environment.
+The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep -> diffutils -> gawk`), with M13 validating source-built `gawk.exe` and `awk.exe` (and continuing to validate `diff.exe`/`cmp.exe` through the chained predecessors), but it leaves several deliberate gaps before this should be treated as a reusable package environment.
 
 Known PoC gaps:
 
@@ -13,6 +13,7 @@ Known PoC gaps:
 - Repeated manifest/extraction/derivation helper generation is factored for M7-M10 smokes, but there is still no reusable nixpkgs-style Windows bootstrap package set.
 - The seed is not meaningfully minimal yet. Some exclusions are tactical workarounds for current Windows store/build behavior rather than principled dependency boundaries.
 - The first source-built tools still depend on MSYS2-provided GCC, binutils, runtime, shell, archive tools, and libraries.
+- The seed still carries packaged `gawk` as a configure-time bootstrap tool even though M13 adds source-built `gawk.exe`/`awk.exe`; seed awk removal is deferred.
 - The toolchain is MSYS/Cygwin-style POSIX on Windows, not MSVC-native and not MinGW-native.
 - Source compatibility patches are applied inline after unpacking upstream tarballs. These need to become explicit package patches or be replaced with upstream/MSYS2-maintained patchsets where that is the better long-term boundary.
 - GNU coreutils coverage is intentionally narrow. The current source smoke builds only the selected subset needed to prove progress, not the full package.
