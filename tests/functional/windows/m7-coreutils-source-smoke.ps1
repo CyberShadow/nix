@@ -648,7 +648,7 @@ __SEED_SCRIPT__
   };
 in
 builtins.derivation {
-  name = "m7-coreutils-source-smoke-__RUN_ID__";
+  name = "m7-coreutils-source-smoke";
   system = builtins.currentSystem;
   SystemRoot = "C:\\Windows";
   windir = "C:\\Windows";
@@ -730,8 +730,8 @@ try {
     }
 
     $versionText = Get-Content -LiteralPath $versionPath -Raw
-    if ($versionText -notmatch 'GNU coreutils 9.11') {
-      throw "Expected GNU coreutils 9.11 marker in source version output, got: $versionText"
+    if ($versionText -notmatch '\(GNU coreutils\)\s+9\.11') {
+      throw "Expected '(GNU coreutils) 9.11' marker in source version output, got: $versionText"
     }
 
     $provenanceText = Get-Content -LiteralPath $provenancePath -Raw
