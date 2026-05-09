@@ -964,7 +964,19 @@ try {
       throw "Expected selected-cmp-path line in provenance output, got: $provenanceText"
     }
     $selectedCmpPathRaw = $selectedCmpPathMatch.Groups[1].Value.Trim()
-    $cmpForAssertions = Resolve-StorePathForHostAccess -StorePath $selectedCmpPathRaw
+    $cmpForAssertions = $selectedCmpPathRaw
+    if ($cmpForAssertions -match '^/nix/store/') {
+      $cmpForAssertions = Resolve-StorePathForHostAccess -StorePath $cmpForAssertions
+    }
+    elseif ($cmpForAssertions -match '^/cygdrive/([A-Za-z])/(.+)$') {
+      $cmpForAssertions = ('{0}:\{1}' -f $matches[1], $matches[2]).Replace('/', '\')
+    }
+    elseif ($cmpForAssertions -match '^/([A-Za-z])/(.+)$') {
+      $cmpForAssertions = ('{0}:\{1}' -f $matches[1], $matches[2]).Replace('/', '\')
+    }
+    else {
+      $cmpForAssertions = $cmpForAssertions.Replace('/', '\')
+    }
     if (-not (Test-Path -LiteralPath $cmpForAssertions -PathType Leaf) -and -not $cmpForAssertions.EndsWith('.exe')) {
       $cmpForAssertions = "$cmpForAssertions.exe"
     }
