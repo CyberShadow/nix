@@ -383,6 +383,23 @@ if ! grep -q "#include <string.h>" "$top/src/lib/mbbuf.h"; then
   sed -i "/^#include <stddef.h>$/a #include <string.h>" "$top/src/lib/mbbuf.h"
   echo "M7 patched mbbuf.h to include <string.h> for memmove declaration"
 fi
+if ! grep -q "M7 headerless PoC: pthread errno fallback" "$top/src/lib/pthread-mutex.c"; then
+  sed -i '/^#include <pthread.h>$/a\
+#include <errno.h>\
+#ifndef ENOTSUP\
+# define ENOTSUP EINVAL\
+#endif\
+/* M7 headerless PoC: pthread errno fallback */' "$top/src/lib/pthread-mutex.c"
+fi
+if ! grep -q "^#include <errno.h>$" "$top/src/lib/pthread-mutex.c"; then
+  echo "M7 pthread-mutex patch failed: errno include missing"
+  exit 1
+fi
+if ! grep -q "M7 headerless PoC: pthread errno fallback" "$top/src/lib/pthread-mutex.c"; then
+  echo "M7 pthread-mutex patch failed: marker missing"
+  exit 1
+fi
+echo "M7 patched pthread-mutex errno fallback for headerless PoC"
 cd "$top/build"
 which gcc || true
 gcc --version || true
@@ -402,7 +419,7 @@ else
 fi
 export ac_cv_header_windows_h=no
 export gl_cv_header_windows_h=no
-if ! "$top/src/configure" --build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --without-libgmp --without-libintl-prefix --without-libiconv-prefix --enable-no-install-program=uptime; then
+if ! "$top/src/configure" --build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --without-libgmp --without-libintl-prefix --without-libiconv-prefix --without-selinux --enable-no-install-program=uptime; then
   echo 'M7 configure failed; config.log follows'
   test -f config.log && cat config.log
   exit 1
@@ -451,26 +468,34 @@ UINT WINAPI GetDriveTypeA(const char *);
 static inline unsigned int GetACP(void) { return 65001u; }
 #endif
 EOF
-make V=1 lib/locale.h lib/string.h lib/sys/stat.h lib/stdcountof.h lib/uchar.h lib/wchar.h lib/time.h lib/obstack.h lib/pthread.h lib/errno.h
+make V=1 lib/locale.h lib/string.h lib/sys/stat.h lib/stdcountof.h lib/stdbit.h lib/unistr.h lib/unitypes.h lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h lib/uchar.h lib/wchar.h lib/time.h lib/obstack.h lib/pthread.h
 test -f lib/locale.h
 test -f lib/string.h
 test -f lib/sys/stat.h
 test -f lib/stdcountof.h
+test -f lib/stdbit.h
+test -f lib/unistr.h
+test -f lib/unitypes.h
+test -f lib/selinux/selinux.h
+test -f lib/selinux/context.h
+test -f lib/selinux/label.h
 test -f lib/uchar.h
 test -f lib/wchar.h
 test -f lib/time.h
 test -f lib/obstack.h
 test -f lib/pthread.h
-test -f lib/errno.h
 grep -n 'setlocale_null.h' lib/locale.h || true
 grep -n 'streq' lib/string.h | head || true
 grep -n 'S_TYPEISTMO' lib/sys/stat.h || true
 grep -n 'stdc_countof\|stdcountof' lib/stdcountof.h | head || true
+grep -n 'stdc_' lib/stdbit.h | head || true
+grep -n 'unistr' lib/unistr.h | head || true
+grep -n 'uint.*_t\|uc_' lib/unitypes.h | head || true
+grep -n 'getfilecon\|is_selinux_enabled\|security_context_t' lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h | head || true
 grep -n 'mbszero' lib/uchar.h lib/wchar.h | head || true
 grep -n 'timezone_t' lib/time.h | head || true
 grep -n 'obstack' lib/obstack.h | head || true
 grep -n 'PTHREAD_MUTEX_STALLED\|PTHREAD_MUTEX_ROBUST' lib/pthread.h | head || true
-grep -n 'ENOTSUP\|EINVAL' lib/errno.h | head || true
 echo 'M7 generated header presence before make'
 for p in lib/config.h config.h lib/setlocale_null.h lib/sys/stat.h lib/string.h lib/locale.h; do
   if test -f "$p"; then
