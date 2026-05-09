@@ -9,35 +9,48 @@ let
   };
 in
 {
-  fetchFlat = { name, url, sha256 }:
-    builtins.derivation (windowsCmdBase // {
-      inherit name;
-      __noChroot = true;
-      args = [
-        "/D"
-        "/Q"
-        "/C"
-        "C:\\Windows\\System32\\curl.exe -fL ${url} -o %out%"
-      ];
-      outputHashAlgo = "sha256";
-      outputHashMode = "flat";
-      outputHash = sha256;
-    });
+  fetchFlat =
+    {
+      name,
+      url,
+      sha256,
+    }:
+    builtins.derivation (
+      windowsCmdBase
+      // {
+        inherit name;
+        __noChroot = true;
+        args = [
+          "/D"
+          "/Q"
+          "/C"
+          "C:\\Windows\\System32\\curl.exe -fL ${url} -o %out%"
+        ];
+        outputHashAlgo = "sha256";
+        outputHashMode = "flat";
+        outputHash = sha256;
+      }
+    );
 
   mkWindowsCmdDerivation =
-    { name
-    , attrs ? {}
-    , passAsFile ? []
-    , command
+    {
+      name,
+      attrs ? { },
+      passAsFile ? [ ],
+      command,
     }:
-    builtins.derivation (windowsCmdBase // attrs // {
-      inherit name passAsFile;
-      PATHEXT = ".COM;.EXE;.BAT;.CMD";
-      args = [
-        "/D"
-        "/Q"
-        "/C"
-        command
-      ];
-    });
+    builtins.derivation (
+      windowsCmdBase
+      // attrs
+      // {
+        inherit name passAsFile;
+        PATHEXT = ".COM;.EXE;.BAT;.CMD";
+        args = [
+          "/D"
+          "/Q"
+          "/C"
+          command
+        ];
+      }
+    );
 }
