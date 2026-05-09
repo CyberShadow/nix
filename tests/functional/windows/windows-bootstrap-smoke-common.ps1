@@ -82,6 +82,9 @@ function Get-Msys2ExtractCommand {
     }
     return $command
   }
+  if ($Package.id -eq 'tar') {
+    return "C:\\Windows\\System32\\tar.exe -xf $pkgRef -C %out% --exclude=usr/share/* --exclude=usr/lib/tar/*"
+  }
   if ($ForFullSeed -and $Package.id -eq 'w32api_runtime') {
     return @(
       "C:\\Windows\\System32\\tar.exe -xf $pkgRef -C %out% --exclude=usr/share/* --exclude=usr/lib/w32api/lib*.a"

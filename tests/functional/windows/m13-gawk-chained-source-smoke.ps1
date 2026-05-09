@@ -416,7 +416,7 @@ if [ ! -f src/grep.exe ]; then
   exit 1
 fi
 cp src/grep.exe "$out_u/usr/bin/grep.exe"
-cp /usr/bin/msys-2.0.dll "$out_u/usr/bin/msys-2.0.dll"
+cat /usr/bin/msys-2.0.dll > "$out_u/usr/bin/msys-2.0.dll"
 "$out_u/usr/bin/grep.exe" --version > "$out_u/grep-source-version.txt"
 m8sed_store_path="$(printf '%s\n' "$m8sed_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
 m9make_store_path="$(printf '%s\n' "$m9make_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
@@ -534,7 +534,7 @@ if [ ! -f src/cmp.exe ]; then
 fi
 cp src/diff.exe "$out_u/usr/bin/diff.exe"
 cp src/cmp.exe "$out_u/usr/bin/cmp.exe"
-cp /usr/bin/msys-2.0.dll "$out_u/usr/bin/msys-2.0.dll"
+cat /usr/bin/msys-2.0.dll > "$out_u/usr/bin/msys-2.0.dll"
 "$out_u/usr/bin/diff.exe" --version > "$out_u/diffutils-source-version.txt"
 "$out_u/usr/bin/cmp.exe" --version > "$out_u/cmp-source-version.txt"
 m8sed_store_path="$(printf '%s\n' "$m8sed_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
@@ -632,6 +632,13 @@ if [[ ! "$selected_cmp_version" =~ ^(.*/)?cmp(\.exe)?[[:space:]]+\(GNU[[:space:]
   exit 1
 fi
 tar -xJf "$gawk_src_u" -C "$top/src" --strip-components=1
+if grep -q '#include <windows.h>' "$top/src/posix/gawkmisc.c"; then
+  sed -i 's|#include <windows.h>|/* M13 headerless PoC: avoid windows.h dependency in MSYS branch */|g' "$top/src/posix/gawkmisc.c"
+fi
+if grep -q '#include <windows.h>' "$top/src/posix/gawkmisc.c"; then
+  echo "M13 gawkmisc patch failed: windows.h include still present"
+  exit 1
+fi
 cd "$top/build"
 which gcc || true
 gcc --version || true
@@ -665,7 +672,7 @@ if [ ! -f gawk.exe ]; then
 fi
 cp gawk.exe "$out_u/usr/bin/gawk.exe"
 cp gawk.exe "$out_u/usr/bin/awk.exe"
-cp /usr/bin/msys-2.0.dll "$out_u/usr/bin/msys-2.0.dll"
+cat /usr/bin/msys-2.0.dll > "$out_u/usr/bin/msys-2.0.dll"
 "$out_u/usr/bin/gawk.exe" --version > "$out_u/gawk-source-version.txt"
 "$out_u/usr/bin/awk.exe" --version > "$out_u/awk-source-version.txt"
 path_check_awk="$(PATH="$out_u/usr/bin:$m12diff_u/usr/bin:$m10grep_u/usr/bin:$m9make_u/usr/bin:$m8sed_u/usr/bin:/usr/bin" command -v awk)"

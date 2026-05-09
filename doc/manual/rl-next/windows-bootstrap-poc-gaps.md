@@ -11,11 +11,11 @@ Known PoC gaps:
 - The smoke tests are manual native-Windows scripts, not normal CI-integrated jobs.
 - The VM validation assumes an elevated Windows environment with `nix-daemon-windows.exe` service installation rights.
 - Repeated manifest/extraction/derivation helper generation is factored for M7-M10 smokes, but there is still no reusable nixpkgs-style Windows bootstrap package set.
-- The seed is not meaningfully minimal yet. Some exclusions are tactical workarounds for current Windows store/build behavior rather than principled dependency boundaries.
+- The seed is not meaningfully minimal yet. Some exclusions are tactical workarounds for current Windows store/build behavior rather than principled dependency boundaries (including pruning payloads that Windows tar has not reliably materialized, such as `usr/lib/tar/*` backup helpers from the MSYS `tar` package). Chained source smokes also use raw byte copy when staging `msys-2.0.dll` into outputs to avoid descriptor/attribute issues seen with direct `cp` materialization in this PoC environment.
 - The first source-built tools still depend on MSYS2-provided GCC, binutils, runtime, shell, archive tools, and libraries.
 - The seed still carries packaged `gawk` as a configure-time bootstrap tool even though M13 adds source-built `gawk.exe`/`awk.exe`; seed awk removal is deferred.
 - The toolchain is MSYS/Cygwin-style POSIX on Windows, not MSVC-native and not MinGW-native.
-- Source compatibility patches are applied inline after unpacking upstream tarballs. These need to become explicit package patches or be replaced with upstream/MSYS2-maintained patchsets where that is the better long-term boundary.
+- Source compatibility patches are applied inline after unpacking upstream tarballs (including headerless PoC edits such as removing `windows.h` include dependency in gawk's MSYS-specific `gawkmisc.c` path). These need to become explicit package patches or be replaced with upstream/MSYS2-maintained patchsets where that is the better long-term boundary.
 - GNU coreutils coverage is intentionally narrow. The current source smoke builds only the selected subset needed to prove progress, not the full package.
 - Upstream package test suites are not run as acceptance criteria. Each milestone uses a small behavior smoke instead.
 - Generated gnulib header ordering is handled explicitly in the coreutils smoke rather than through a general build framework.
