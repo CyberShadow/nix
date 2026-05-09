@@ -468,14 +468,46 @@ UINT WINAPI GetDriveTypeA(const char *);
 static inline unsigned int GetACP(void) { return 65001u; }
 #endif
 EOF
-make V=1 lib/locale.h lib/string.h lib/sys/stat.h lib/stdcountof.h lib/stdbit.h lib/unistr.h lib/unitypes.h lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h lib/uchar.h lib/wchar.h lib/time.h lib/obstack.h lib/pthread.h
+make V=1 lib/locale.h lib/string.h lib/stdio.h lib/sys/types.h lib/sys/stat.h lib/fnmatch.h lib/stdcountof.h lib/stdbit.h lib/unistr.h lib/unitypes.h lib/unictype.h lib/fts_.h lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h lib/uchar.h lib/wchar.h lib/time.h lib/obstack.h lib/pthread.h
+BUILT_SOURCES_LIST=$(
+  awk '
+    /^[[:space:]]*BUILT_SOURCES[[:space:]]*([+:]?=)/ {
+      line = $0
+      sub(/^[[:space:]]*BUILT_SOURCES[[:space:]]*([+:]?=)[[:space:]]*/, "", line)
+      while (1) {
+        cont = (line ~ /\\[[:space:]]*$/)
+        sub(/\\[[:space:]]*$/, "", line)
+        print line
+        if (!cont) break
+        if (getline <= 0) break
+        line = $0
+      }
+    }
+  ' Makefile \
+    | tr ' \t' '\n' \
+    | sed -e '/^$/d' -e 's/\r$//' \
+    | grep -E '^(lib|src)/' \
+    | grep -Ev '[$()%]' \
+    | sort -u
+)
+if test -n "$BUILT_SOURCES_LIST"; then
+  # shellcheck disable=SC2086
+  make V=1 $BUILT_SOURCES_LIST
+else
+  echo "M7 prebuild warning: BUILT_SOURCES list empty after parse"
+fi
 test -f lib/locale.h
 test -f lib/string.h
+test -f lib/stdio.h
+test -f lib/sys/types.h
 test -f lib/sys/stat.h
+test -f lib/fnmatch.h
 test -f lib/stdcountof.h
 test -f lib/stdbit.h
 test -f lib/unistr.h
 test -f lib/unitypes.h
+test -f lib/unictype.h
+test -f lib/fts_.h
 test -f lib/selinux/selinux.h
 test -f lib/selinux/context.h
 test -f lib/selinux/label.h
@@ -486,16 +518,25 @@ test -f lib/obstack.h
 test -f lib/pthread.h
 grep -n 'setlocale_null.h' lib/locale.h || true
 grep -n 'streq' lib/string.h | head || true
+grep -n 'vaszprintf\|vfzprintf' lib/stdio.h | head || true
+grep -n 'off64_t' lib/sys/types.h | head || true
 grep -n 'S_TYPEISTMO' lib/sys/stat.h || true
+grep -n 'FNM_EXTMATCH' lib/fnmatch.h | head || true
 grep -n 'stdc_countof\|stdcountof' lib/stdcountof.h | head || true
 grep -n 'stdc_' lib/stdbit.h | head || true
 grep -n 'unistr' lib/unistr.h | head || true
 grep -n 'uint.*_t\|uc_' lib/unitypes.h | head || true
+grep -n 'uc_is' lib/unictype.h | head || true
+grep -n 'FTS' lib/fts_.h | head || true
 grep -n 'getfilecon\|is_selinux_enabled\|security_context_t' lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h | head || true
 grep -n 'mbszero' lib/uchar.h lib/wchar.h | head || true
 grep -n 'timezone_t' lib/time.h | head || true
 grep -n 'obstack' lib/obstack.h | head || true
 grep -n 'PTHREAD_MUTEX_STALLED\|PTHREAD_MUTEX_ROBUST' lib/pthread.h | head || true
+test -f lib/configmake.h
+test -f src/version.h
+test -f src/version.c
+grep -n 'PACKAGE_VERSION\|Version' src/version.h src/version.c | head || true
 echo 'M7 generated header presence before make'
 for p in lib/config.h config.h lib/setlocale_null.h lib/sys/stat.h lib/string.h lib/locale.h; do
   if test -f "$p"; then
