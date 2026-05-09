@@ -472,7 +472,7 @@ make V=1 lib/locale.h lib/string.h lib/stdio.h lib/sys/types.h lib/sys/stat.h li
 BUILT_SOURCES_LIST=$(
   awk '
     /^[[:space:]]*BUILT_SOURCES[[:space:]]*([+:]?=)/ {
-      line = $0
+      line = $ 0
       sub(/^[[:space:]]*BUILT_SOURCES[[:space:]]*([+:]?=)[[:space:]]*/, "", line)
       while (1) {
         cont = (line ~ /\\[[:space:]]*$/)
@@ -480,7 +480,7 @@ BUILT_SOURCES_LIST=$(
         print line
         if (!cont) break
         if (getline <= 0) break
-        line = $0
+        line = $ 0
       }
     }
   ' Makefile \
