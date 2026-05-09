@@ -1,0 +1,32 @@
+---
+synopsis: Windows bootstrap PoC gaps are documented
+prs: []
+---
+
+The native Windows bootstrap smoke tests are intentionally still a proof of concept.
+The current milestone path proves that the Windows daemon can build fixed-output seeds and source-built GNU tools, but it leaves several deliberate gaps before this should be treated as a reusable package environment.
+
+Known PoC gaps:
+
+- The smoke tests are manual native-Windows scripts, not normal CI jobs.
+- The VM validation assumes an elevated Windows environment with `nix-daemon-windows.exe` service installation rights.
+- The MSYS2 seed is assembled directly in each milestone script and is not yet factored into reusable package/bootstrap definitions.
+- The seed is not minimal. Some exclusions are tactical workarounds for current Windows store/build behavior rather than principled dependency boundaries.
+- The first source-built tools still depend on MSYS2-provided GCC, binutils, runtime, shell, archive tools, and libraries.
+- The toolchain is MSYS/Cygwin-style POSIX on Windows, not MSVC-native and not MinGW-native.
+- Source compatibility patches are applied inline after unpacking upstream tarballs. These need to become explicit package patches or be replaced with upstream/MSYS2-maintained patchsets where that is the better long-term boundary.
+- GNU coreutils coverage is intentionally narrow. The current source smoke builds only the selected subset needed to prove progress, not the full package.
+- Upstream package test suites are not run as acceptance criteria. Each milestone uses a small behavior smoke instead.
+- Generated gnulib header ordering is handled explicitly in the coreutils smoke rather than through a general build framework.
+- Broad Windows API header exposure is avoided because current attempts have hit Windows store/build registration failures.
+- The bootstrap path does not yet provide a nixpkgs-style `stdenv`, setup hooks, dependency propagation, or package composition model.
+- VC Build Tools and MSVC-native bootstrapping remain out of scope for these milestones.
+- There is no source-built compiler yet. Self-hosting currently means replacing early userland build tools one at a time, not replacing the compiler seed.
+- Store paths and provenance are validated by the smoke scripts, but there is not yet a higher-level binary cache, trust, or promotion story for these PoC outputs.
+
+Current milestone intent:
+
+- Keep the PoC isolated until the source-built tool chain is useful enough to justify landing.
+- Prefer small source-built GNU tool milestones over seed shrinking until chaining is proven.
+- Keep compatibility decisions visible in the smoke scripts, then factor and normalize once the path is demonstrably working.
+- Defer VC/MSVC work until the POSIX bootstrap path has a clear boundary and a concrete reason to cross into native toolchains.
