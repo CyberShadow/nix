@@ -561,6 +561,9 @@ cp src/true.exe src/printf.exe "$out_u/usr/bin/"
   echo gcc-version=$(gcc --version | head -1)
   echo make-version=$(make --version | head -1)
 } > "$out_u/build-provenance.txt"
+# Coreutils' generated files include read-only artifacts; make the build tree
+# removable before the daemon performs post-build cleanup.
+chmod -R u+w "$top" || true
 '@
 $sourceScript = $sourceScript -replace '__COREUTILS_SHA__', $coreutilsSha
 
@@ -600,7 +603,7 @@ let
 __PKG_BINDINGS__
 
   bootstrapSeed = builtins.derivation {
-    name = "m7-msys2-bootstrap-seed-__RUN_ID__";
+    name = "m7-msys2-bootstrap-seed";
     system = builtins.currentSystem;
     SystemRoot = "C:\\Windows";
     windir = "C:\\Windows";
@@ -622,7 +625,7 @@ __BOOTSTRAP_SEED_SCRIPT__
   };
 
   seed = builtins.derivation {
-    name = "m7-msys2-build-seed-__RUN_ID__";
+    name = "m7-msys2-build-seed";
     system = builtins.currentSystem;
     SystemRoot = "C:\\Windows";
     windir = "C:\\Windows";
