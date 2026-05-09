@@ -118,8 +118,17 @@ function Get-BuildOutputPath {
   [array]::Reverse($reversed)
   foreach ($line in $reversed) {
     $trim = $line.Trim()
-    if ($trim -match '^[A-Za-z]:\\' -or $trim -match '^/[^ ]+') {
-      return $trim
+    if ($trim -match "^'?(\/nix\/store\/[^'\s]+)'?$") {
+      return $matches[1]
+    }
+    if ($trim -match '^"?([A-Za-z]:\\[^"\s]+)"?$') {
+      return $matches[1]
+    }
+    if ($trim -match '(\/nix\/store\/[A-Za-z0-9._+-]+)') {
+      return $matches[1]
+    }
+    if ($trim -match '([A-Za-z]:\\[^"''\s]+)') {
+      return $matches[1]
     }
   }
   throw 'Could not find build output path in nix-build output'
