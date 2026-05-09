@@ -4,7 +4,7 @@ prs: []
 ---
 
 The native Windows bootstrap smoke tests are intentionally still a proof of concept.
-The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep`), but it leaves several deliberate gaps before this should be treated as a reusable package environment.
+The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep -> diffutils`), with M12 validating at least `diff.exe` and `cmp.exe`, but it leaves several deliberate gaps before this should be treated as a reusable package environment.
 
 Known PoC gaps:
 
