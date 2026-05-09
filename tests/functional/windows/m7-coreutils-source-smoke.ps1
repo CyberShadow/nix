@@ -468,7 +468,7 @@ UINT WINAPI GetDriveTypeA(const char *);
 static inline unsigned int GetACP(void) { return 65001u; }
 #endif
 EOF
-make V=1 lib/locale.h lib/string.h lib/stdio.h lib/sys/types.h lib/sys/stat.h lib/fnmatch.h lib/stdcountof.h lib/stdbit.h lib/unistr.h lib/unitypes.h lib/unictype.h lib/fts_.h lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h lib/uchar.h lib/wchar.h lib/time.h lib/obstack.h lib/pthread.h
+make V=1 lib/locale.h lib/string.h lib/stdio.h lib/sys/types.h lib/sys/stat.h lib/fnmatch.h lib/stdcountof.h lib/stddef.h lib/stdbit.h lib/unistr.h lib/unitypes.h lib/unictype.h lib/fts_.h lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h lib/uchar.h lib/wchar.h lib/time.h lib/obstack.h lib/pthread.h
 BUILT_SOURCES_LIST=$(
   awk '
     /^[[:space:]]*BUILT_SOURCES[[:space:]]*([+:]?=)/ {
@@ -503,6 +503,7 @@ test -f lib/sys/types.h
 test -f lib/sys/stat.h
 test -f lib/fnmatch.h
 test -f lib/stdcountof.h
+test -f lib/stddef.h
 test -f lib/stdbit.h
 test -f lib/unistr.h
 test -f lib/unitypes.h
@@ -523,6 +524,7 @@ grep -n 'off64_t' lib/sys/types.h | head || true
 grep -n 'S_TYPEISTMO' lib/sys/stat.h || true
 grep -n 'FNM_EXTMATCH' lib/fnmatch.h | head || true
 grep -n 'stdc_countof\|stdcountof' lib/stdcountof.h | head || true
+grep -n 'gl_unreachable' lib/stddef.h | head || true
 grep -n 'stdc_' lib/stdbit.h | head || true
 grep -n 'unistr' lib/unistr.h | head || true
 grep -n 'uint.*_t\|uc_' lib/unitypes.h | head || true
