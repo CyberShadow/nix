@@ -468,7 +468,7 @@ UINT WINAPI GetDriveTypeA(const char *);
 static inline unsigned int GetACP(void) { return 65001u; }
 #endif
 EOF
-make V=1 lib/locale.h lib/string.h lib/stdio.h lib/sys/types.h lib/sys/stat.h lib/fnmatch.h lib/stdcountof.h lib/stddef.h lib/stdbit.h lib/unistr.h lib/unitypes.h lib/unictype.h lib/fts_.h lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h lib/uchar.h lib/wchar.h lib/time.h lib/obstack.h lib/pthread.h
+make V=1 lib/locale.h lib/string.h lib/stdio.h lib/sys/types.h lib/sys/stat.h lib/fnmatch.h lib/stdcountof.h lib/stddef.h lib/stdbit.h lib/unistr.h lib/unitypes.h lib/unicase.h lib/unictype.h lib/uniwidth.h lib/fts_.h lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h lib/uchar.h lib/wchar.h lib/time.h lib/obstack.h lib/pthread.h
 BUILT_SOURCES_LIST=$(
   awk '
     /^[[:space:]]*BUILT_SOURCES[[:space:]]*([+:]?=)/ {
@@ -507,7 +507,9 @@ test -f lib/stddef.h
 test -f lib/stdbit.h
 test -f lib/unistr.h
 test -f lib/unitypes.h
+test -f lib/unicase.h
 test -f lib/unictype.h
+test -f lib/uniwidth.h
 test -f lib/fts_.h
 test -f lib/selinux/selinux.h
 test -f lib/selinux/context.h
@@ -528,7 +530,9 @@ grep -n 'gl_unreachable' lib/stddef.h | head || true
 grep -n 'stdc_' lib/stdbit.h | head || true
 grep -n 'unistr' lib/unistr.h | head || true
 grep -n 'uint.*_t\|uc_' lib/unitypes.h | head || true
+grep -n 'u8_tolower\|uc_tolower' lib/unicase.h | head || true
 grep -n 'uc_is' lib/unictype.h | head || true
+grep -n 'u8_width\|uc_width' lib/uniwidth.h | head || true
 grep -n 'FTS' lib/fts_.h | head || true
 grep -n 'getfilecon\|is_selinux_enabled\|security_context_t' lib/selinux/selinux.h lib/selinux/context.h lib/selinux/label.h | head || true
 grep -n 'mbszero' lib/uchar.h lib/wchar.h | head || true
