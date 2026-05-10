@@ -243,6 +243,8 @@ $seedFinalizationSteps = @(
   'echo M16 seed clearing read-only/hidden/system attributes under %out%',
   'if exist "%out%\*" C:\Windows\System32\attrib.exe -R -H -S "%out%\*" /S /D',
   'if exist "%out%\" C:\Windows\System32\attrib.exe -R -H -S "%out%" /D',
+  'if exist "%out%\usr\include\utime.h" del /q /f "%out%\usr\include\utime.h"',
+  'if exist "%out%\usr\include\utime.h" (echo M16 seed failed to prune problematic header utime.h & exit /b 1)',
   'set "m16SeedAttrProbe=%out%\tmp\m16-seed-attr-probe.txt"',
   'echo ok> "%m16SeedAttrProbe%"',
   'if not exist "%m16SeedAttrProbe%" (echo M16 seed failed to create writable probe under %out% & exit /b 1)',
