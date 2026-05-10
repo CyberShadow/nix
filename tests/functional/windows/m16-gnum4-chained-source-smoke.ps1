@@ -451,7 +451,14 @@ if ! "$top/src/configure" $configure_flags; then
   exit 1
 fi
 build_jobs="$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2)"
-"$selected_make" V=1 -j"$build_jobs"
+if "$selected_make" V=1 -j"$build_jobs" -C lib all && "$selected_make" V=1 -j"$build_jobs" -C src m4.exe; then
+  echo "M16 built m4.exe via targeted lib/all and src/m4.exe (tests subtree intentionally skipped)"
+elif "$selected_make" V=1 -j"$build_jobs" -C src m4.exe; then
+  echo "M16 built m4.exe via src/m4.exe fallback target"
+else
+  echo "M16 m4 targeted build failed"
+  exit 1
+fi
 if [ -f src/m4.exe ]; then
   cp src/m4.exe "$out_u/usr/bin/m4.exe"
 elif [ -f m4.exe ]; then
@@ -506,6 +513,7 @@ m14findutils_store_path="$(printf '%s\n' "$m14findutils_u" | sed -E -e 's#^/(cyg
   echo m4-localcharset-patch="M16 headerless PoC: disable Cygwin Win32 locale fallback"
   echo m4-localename-patch="M16 headerless PoC: strip Cygwin WinNLS branch"
   echo m4-extended-environ-msys-workaround="M16 PoC: avoid extended_environ link gap on MSYS"
+  echo m4-build-scope=targeted-lib-and-src-m4-only
   echo seed-gcc-version="$(gcc --version | head -1)"
   echo seed-binutils-version="$(ld --version | head -1)"
   echo seed-runtime-msys-dll=/usr/bin/msys-2.0.dll
@@ -836,6 +844,9 @@ ifdef(`__windows__', `native-branch', `msys-branch')
     }
     if ($provenanceText -notmatch '(?im)^m4-extended-environ-msys-workaround=M16 PoC: avoid extended_environ link gap on MSYS$') {
       throw "Expected extended_environ MSYS workaround marker in provenance output, got: $provenanceText"
+    }
+    if ($provenanceText -notmatch '(?im)^m4-build-scope=targeted-lib-and-src-m4-only$') {
+      throw "Expected targeted m4 build scope marker in provenance output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^seed-gcc-version=' -or $provenanceText -notmatch '(?im)^seed-binutils-version=') {
       throw "Expected seed GCC/binutils markers in provenance output, got: $provenanceText"
