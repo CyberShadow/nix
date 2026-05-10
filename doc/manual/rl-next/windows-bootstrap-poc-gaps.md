@@ -4,20 +4,21 @@ prs: []
 ---
 
 The native Windows bootstrap smoke tests are intentionally still a proof of concept.
-The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep -> diffutils -> gawk -> findutils`), with M14 validating source-built GNU findutils 4.10.0 `find.exe` and `xargs.exe` on top of source-built `gawk.exe`/`awk.exe` (and continuing to validate `diff.exe`/`cmp.exe` through the chained predecessors). M15 is a factoring milestone only: it reduces copied chained-smoke generation for that validated path, but it does not add another source-built package.
+The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep -> diffutils -> gawk -> findutils -> m4`), with M16 validating source-built GNU m4 1.4.21 `m4.exe` on top of source-built GNU findutils 4.10.0 `find.exe`/`xargs.exe` and the earlier chained predecessors.
 
 Known PoC gaps:
 
 - The smoke tests are manual native-Windows scripts, not normal CI-integrated jobs.
 - The VM validation assumes an elevated Windows environment with `nix-daemon-windows.exe` service installation rights.
-- Repeated manifest/extraction/derivation helper generation is now factored through the M14 predecessor chain (`sed -> make -> grep -> diffutils -> gawk`) for smoke-script generation, but there is still no reusable nixpkgs-style Windows bootstrap package set.
+- Repeated manifest/extraction/derivation helper generation is now factored through the M14 predecessor chain (`sed -> make -> grep -> diffutils -> gawk -> findutils`) for smoke-script generation, but there is still no reusable nixpkgs-style Windows bootstrap package set.
 - The seed is not meaningfully minimal yet. Some exclusions are tactical workarounds for current Windows store/build behavior rather than principled dependency boundaries (including pruning payloads that Windows tar has not reliably materialized, such as `usr/lib/tar/*` backup helpers from the MSYS `tar` package). Chained source smokes also use raw byte copy when staging `msys-2.0.dll` into outputs to avoid descriptor/attribute issues seen with direct `cp` materialization in this PoC environment.
 - The first source-built tools still depend on MSYS2-provided GCC, binutils, runtime, shell, archive tools, and libraries.
 - The seed still carries packaged `gawk` and `findutils` bootstrap packages even though M13/M14 validate source-built `gawk.exe`/`awk.exe` and `find.exe`/`xargs.exe`; seed package removal is deferred.
+- M16 does not add seed `m4` or seed `bzip2`; GNU m4 is source-built from `.tar.xz` and the seed-shrink follow-up remains deferred.
 - M14 findutils still uses seed-provided `sort` and broader coreutils for configure/smoke-time behavior.
 - `locate`/`updatedb` remain intentionally deferred in M14 because findutils defaults embed `localstatedir` state paths that are out of scope for this PoC milestone.
 - The toolchain is MSYS/Cygwin-style POSIX on Windows, not MSVC-native and not MinGW-native.
-- Source compatibility patches are applied inline after unpacking upstream tarballs (including headerless PoC edits such as removing `windows.h` include dependency in gawk's MSYS-specific `gawkmisc.c` path and the M14 findutils gnulib locale/mountlist Windows/Cygwin branch edits). These need to become explicit package patches or be replaced with upstream/MSYS2-maintained patchsets where that is the better long-term boundary.
+- Source compatibility patches are applied inline after unpacking upstream tarballs (including headerless PoC edits such as removing `windows.h` include dependency in gawk's MSYS-specific `gawkmisc.c` path and the M14 findutils gnulib locale/mountlist Windows/Cygwin branch edits). M16 currently requires no additional headerless patch or cache-variable pin, but any future M16 headerless/cache fallback would remain PoC-only and must be explicitly documented in smoke provenance. These need to become explicit package patches or be replaced with upstream/MSYS2-maintained patchsets where that is the better long-term boundary.
 - GNU coreutils coverage is intentionally narrow. The current source smoke builds only the selected subset needed to prove progress, not the full package.
 - Upstream package test suites are not run as acceptance criteria. Each milestone uses a small behavior smoke instead.
 - Generated gnulib header ordering is handled explicitly in the coreutils smoke rather than through a general build framework.
@@ -30,6 +31,6 @@ Known PoC gaps:
 Current milestone intent:
 
 - Keep the PoC isolated until the source-built tool chain is useful enough to justify landing.
-- Keep M15 focused on factoring copied chained-smoke generation first, then add the next source-built GNU tool milestone (GNU m4 preferred) before spending effort on seed shrinking.
+- Keep M16 focused on proving chained source-built GNU m4 on top of source-built findutils, then choose the next source-built GNU milestone while deferring seed shrinking and broad CI integration.
 - Keep compatibility decisions visible in the smoke scripts, then factor and normalize once the path is demonstrably working.
 - Defer VC/MSVC work until the POSIX bootstrap path has a clear boundary and a concrete reason to cross into native toolchains.
