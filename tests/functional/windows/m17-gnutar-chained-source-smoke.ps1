@@ -122,15 +122,15 @@ function Get-BuildOutputPath {
 
   foreach ($line in $reversed) {
     $trim = $line.Trim()
-    if ($trim -match '^"([A-Za-z]:\\ProgramData\\nix\\store\\[^"]+)"(?:\s+(?:cached|downloaded)|\s+\((?:cached|downloaded)\))?$') {
+    if ($trim -match '^"([A-Za-z]:\\ProgramData\\nix\\store\\[^"]+)"(?:\s+(?:cached|downloaded)|\s+\((?:cached|downloaded)\))$') {
       $highConfidence.Add($matches[1])
       continue
     }
-    if ($trim -match '^"?(\/nix\/store\/[^"\s]+)"?(?:\s+(?:cached|downloaded)|\s+\((?:cached|downloaded)\))?$') {
+    if ($trim -match '^"?(\/nix\/store\/[^"\s]+)"?(?:\s+(?:cached|downloaded)|\s+\((?:cached|downloaded)\))$') {
       $highConfidence.Add($matches[1])
       continue
     }
-    if ($trim -match '^([A-Za-z]:\\ProgramData\\nix\\store\\(?:[^\\\r\n]+\\)*[^\\\s"'']+)(?:\s+(?:cached|downloaded)|\s+\((?:cached|downloaded)\))?$') {
+    if ($trim -match '^([A-Za-z]:\\ProgramData\\nix\\store\\(?:[^\\\r\n]+\\)*[^\\\s"'']+)(?:\s+(?:cached|downloaded)|\s+\((?:cached|downloaded)\))$') {
       $highConfidence.Add($matches[1])
       continue
     }
