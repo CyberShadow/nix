@@ -175,3 +175,764 @@ function New-Msys2SeedFragments {
     SeedScript = ($seedSteps | ForEach-Object { "$_ || exit /b 1" }) -join "`r`n"
   }
 }
+
+function ConvertTo-WindowsBootstrapNixIndentedString {
+  param([AllowEmptyString()][string]$Text)
+
+  $Text.Replace("''", "'''")
+}
+
+function New-WindowsBootstrapPredecessorSourceScripts {
+  param(
+    [AllowEmptyString()][string]$SedSrcSha = '',
+    [AllowEmptyString()][string]$MakeSrcSha = '',
+    [AllowEmptyString()][string]$GrepSrcSha = '',
+    [AllowEmptyString()][string]$DiffSrcSha = '',
+    [AllowEmptyString()][string]$GawkSrcUrl = '',
+    [AllowEmptyString()][string]$GawkSrcSha = '',
+    [AllowEmptyString()][string]$GawkSourceVersion = '',
+    [AllowEmptyString()][string]$SeedMakeVersion = '',
+    [AllowEmptyString()][string]$SeedGrepVersion = '',
+    [AllowEmptyString()][string]$SeedDiffutilsVersion = '',
+    [AllowEmptyString()][string]$SeedGawkVersion = ''
+  )
+
+$sedSourceScript = @'
+set -euxo pipefail
+export PATH=/usr/bin
+export MSYSTEM=MSYS
+top="$(cygpath -u "$NIX_BUILD_TOP")"
+out_u="$(cygpath -u "$out")"
+src_tar="$(cygpath -u "$sed_src")"
+mkdir -p "$top/src" "$top/build" "$out_u/usr/bin"
+tar -xJf "$src_tar" -C "$top/src" --strip-components=1
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  sed -i -E "s/^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__/#if 0 \\/\\* M8 headerless PoC: disable Cygwin Win32 locale fallback *\\//g" "$top/src/lib/localcharset.c"
+fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  echo "M8 localcharset patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+if ! grep -q "M8 headerless PoC: disable Cygwin Win32 locale fallback" "$top/src/lib/localcharset.c"; then
+  echo "M8 localcharset patch failed: marker missing"
+  exit 1
+fi
+if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/lib/localename-unsafe.c"; then
+  sed -i "s/defined WINDOWS_NATIVE || defined __CYGWIN__/defined WINDOWS_NATIVE/g" "$top/src/lib/localename-unsafe.c"
+  if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/lib/localename-unsafe.c"; then
+    echo "M8 localename patch failed: __CYGWIN__ guard still present"
+    exit 1
+  fi
+  echo "M8 patched sed gnulib localename WinNLS guard for headerless PoC"
+fi
+echo "M8 patched sed gnulib localcharset Cygwin Win32 locale fallback for headerless PoC"
+cd "$top/build"
+which gcc || true
+gcc --version || true
+make --version || true
+export ac_cv_header_windows_h=no
+export gl_cv_header_windows_h=no
+if ! "$top/src/configure" --build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls; then
+  echo 'M8 configure failed; config.log follows'
+  test -f config.log && cat config.log
+  exit 1
+fi
+make V=1 -j$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2) sed/sed.exe
+cp sed/sed.exe "$out_u/usr/bin/sed.exe"
+"$out_u/usr/bin/sed.exe" --version > "$out_u/sed-source-version.txt"
+{
+  echo sed-src-sha256=__SED_SRC_SHA__
+  echo gcc-version=$(gcc --version | head -1)
+  echo make-version=$(make --version | head -1)
+} > "$out_u/build-provenance.txt"
+chmod -R u+w "$top" || true
+'@
+$sedSourceScript = $sedSourceScript.Replace('__SED_SRC_SHA__', $sedSrcSha)
+
+$makeSourceScript = @'
+set -euxo pipefail
+export MSYSTEM=MSYS
+export PATH=/usr/bin
+top="$(/usr/bin/cygpath -u "$NIX_BUILD_TOP")"
+out_u="$(/usr/bin/cygpath -u "$out")"
+make_src_u="$(/usr/bin/cygpath -u "$make_src")"
+m8sed_u="$(/usr/bin/cygpath -u "$m8Sed")"
+mkdir -p "$top/src" "$top/build" "$out_u/usr/bin"
+export PATH="$m8sed_u/usr/bin:$PATH"
+selected_sed="$(command -v sed)"
+if [[ "$selected_sed" != "$m8sed_u"* ]]; then
+  echo "M12 chained sed assertion failed: selected sed path '$selected_sed' is not under '$m8sed_u'"
+  exit 1
+fi
+selected_sed_version="$("$selected_sed" --version | head -1)"
+tar -xzf "$make_src_u" -C "$top/src" --strip-components=1
+cd "$top/build"
+configure_extra_without_guile=
+if "$top/src/configure" --help | grep -q -- '--without-guile'; then
+  configure_extra_without_guile=--without-guile
+fi
+existing_cflags="$(printenv CFLAGS 2>/dev/null || true)"
+if [ -n "$existing_cflags" ]; then
+  export CFLAGS="-std=gnu17 $existing_cflags"
+else
+  export CFLAGS="-std=gnu17"
+fi
+if ! SED="$selected_sed" "$top/src/configure" --build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --disable-load --disable-posix-spawn $configure_extra_without_guile; then
+  echo 'M12 make configure failed; config.log follows'
+  test -f config.log && cat config.log
+  exit 1
+fi
+make V=1 -j$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2)
+cp make.exe "$out_u/usr/bin/make.exe"
+"$out_u/usr/bin/make.exe" --version > "$out_u/make-source-version.txt"
+m8sed_store_path="$(printf '%s\n' "$m8sed_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+{
+  echo make-src-sha256=__MAKE_SRC_SHA__
+  echo m8sed-store-path="$m8sed_store_path"
+  echo selected-sed-path="$selected_sed"
+  echo selected-sed-version="$selected_sed_version"
+  echo seed-gcc-version="$(gcc --version | head -1)"
+  echo seed-make-version="$(make --version | head -1)"
+  echo seed-packaged-make-version="__SEED_MAKE_VERSION__"
+} > "$out_u/build-provenance.txt"
+chmod -R u+w "$top" || true
+'@
+$makeSourceScript = $makeSourceScript.Replace('__MAKE_SRC_SHA__', $makeSrcSha)
+$makeSourceScript = $makeSourceScript.Replace('__SEED_MAKE_VERSION__', $seedMakeVersion)
+
+$grepSourceScript = @'
+set -euxo pipefail
+export MSYSTEM=MSYS
+export PATH=/usr/bin
+top="$(/usr/bin/cygpath -u "$NIX_BUILD_TOP")"
+out_u="$(/usr/bin/cygpath -u "$out")"
+grep_src_u="$(/usr/bin/cygpath -u "$grep_src")"
+m8sed_u="$(/usr/bin/cygpath -u "$m8Sed")"
+m9make_u="$(/usr/bin/cygpath -u "$m9Make")"
+mkdir -p "$top/src" "$top/build" "$out_u/usr/bin"
+export PATH="$m9make_u/usr/bin:$m8sed_u/usr/bin:/usr/bin"
+selected_sed="$(command -v sed)"
+selected_make="$(command -v make)"
+if [[ "$selected_sed" != "$m8sed_u"* ]]; then
+  echo "M12 chained sed assertion failed: selected sed path '$selected_sed' is not under '$m8sed_u'"
+  exit 1
+fi
+if [[ "$selected_make" != "$m9make_u"* ]]; then
+  echo "M12 chained make assertion failed: selected make path '$selected_make' is not under '$m9make_u'"
+  exit 1
+fi
+selected_sed_version="$("$selected_sed" --version | head -1)"
+selected_make_version="$("$selected_make" --version | head -1)"
+if [[ ! "$selected_sed_version" =~ ^(.*/)?sed(\.exe)?[[:space:]]+\(GNU[[:space:]]+sed\)[[:space:]]+4\.9[[:space:]]*$ ]]; then
+  echo "M12 chained sed assertion failed: expected GNU sed 4.9, got '$selected_sed_version'"
+  exit 1
+fi
+if [[ ! "$selected_make_version" =~ GNU[[:space:]]+Make[[:space:]]+4\.4\.1 ]]; then
+  echo "M12 chained make assertion failed: expected GNU Make 4.4.1, got '$selected_make_version'"
+  exit 1
+fi
+tar -xJf "$grep_src_u" -C "$top/src" --strip-components=1
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  sed -i -E "s/^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__/#if 0 \\/\\* M10 headerless PoC: disable Cygwin Win32 locale fallback *\\//g" "$top/src/lib/localcharset.c"
+fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  echo "M10 localcharset patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+cd "$top/build"
+export ac_cv_header_windows_h=no
+export gl_cv_header_windows_h=no
+export gl_cv_clean_version_stddef=yes
+export CFLAGS="-std=gnu17 -g -O2 -DGNULIB_REGEX_SINGLE_THREAD"
+configure_flags="--build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --disable-perl-regexp --without-libintl-prefix --without-libiconv-prefix"
+if ! SED="$selected_sed" MAKE="$selected_make" "$top/src/configure" $configure_flags; then
+  echo 'M12 grep configure failed; config.log follows'
+  test -f config.log && cat config.log
+  exit 1
+fi
+build_jobs="$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2)"
+if "$selected_make" V=1 -j"$build_jobs" -C lib && "$selected_make" V=1 -j"$build_jobs" -C src grep.exe; then
+  :
+else
+  "$selected_make" V=1 -j"$build_jobs"
+fi
+if [ ! -f src/grep.exe ]; then
+  echo "M12 grep build failed: src/grep.exe missing after build"
+  exit 1
+fi
+cp src/grep.exe "$out_u/usr/bin/grep.exe"
+cat /usr/bin/msys-2.0.dll > "$out_u/usr/bin/msys-2.0.dll"
+"$out_u/usr/bin/grep.exe" --version > "$out_u/grep-source-version.txt"
+m8sed_store_path="$(printf '%s\n' "$m8sed_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m9make_store_path="$(printf '%s\n' "$m9make_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+{
+  echo grep-src-sha256=__GREP_SRC_SHA__
+  echo m8sed-store-path="$m8sed_store_path"
+  echo m9make-store-path="$m9make_store_path"
+  echo selected-sed-path="$selected_sed"
+  echo selected-sed-version="$selected_sed_version"
+  echo selected-make-path="$selected_make"
+  echo selected-make-version="$selected_make_version"
+  echo seed-gcc-version="$(gcc --version | head -1)"
+  echo seed-packaged-grep-version="__SEED_GREP_VERSION__"
+  echo seed-packaged-make-version="__SEED_MAKE_VERSION__"
+  echo seed-runtime-msys-dll=/usr/bin/msys-2.0.dll
+} > "$out_u/build-provenance.txt"
+chmod -R u+w "$top" || true
+'@
+$grepSourceScript = $grepSourceScript.Replace('__GREP_SRC_SHA__', $grepSrcSha)
+$grepSourceScript = $grepSourceScript.Replace('__SEED_GREP_VERSION__', $seedGrepVersion)
+$grepSourceScript = $grepSourceScript.Replace('__SEED_MAKE_VERSION__', $seedMakeVersion)
+
+$diffSourceScript = @'
+set -euxo pipefail
+export MSYSTEM=MSYS
+export PATH=/usr/bin
+top="$(/usr/bin/cygpath -u "$NIX_BUILD_TOP")"
+out_u="$(/usr/bin/cygpath -u "$out")"
+diff_src_u="$(/usr/bin/cygpath -u "$diff_src")"
+m8sed_u="$(/usr/bin/cygpath -u "$m8Sed")"
+m9make_u="$(/usr/bin/cygpath -u "$m9Make")"
+m10grep_u="$(/usr/bin/cygpath -u "$m10Grep")"
+mkdir -p "$top/src" "$top/build" "$out_u/usr/bin"
+export PATH="$m10grep_u/usr/bin:$m9make_u/usr/bin:$m8sed_u/usr/bin:/usr/bin"
+selected_sed="$(command -v sed)"
+selected_make="$(command -v make)"
+selected_grep="$(command -v grep)"
+selected_sed_version="$("$selected_sed" --version | head -1)"
+selected_make_version="$("$selected_make" --version | head -1)"
+selected_grep_version="$("$selected_grep" --version | head -1)"
+if [[ "$selected_sed" != "$m8sed_u"* ]]; then
+  echo "M12 chained sed assertion failed: selected sed path '$selected_sed' is not under '$m8sed_u'"
+  exit 1
+fi
+if [[ "$selected_make" != "$m9make_u"* ]]; then
+  echo "M12 chained make assertion failed: selected make path '$selected_make' is not under '$m9make_u'"
+  exit 1
+fi
+if [[ "$selected_grep" != "$m10grep_u"* ]]; then
+  echo "M12 chained grep assertion failed: selected grep path '$selected_grep' is not under '$m10grep_u'"
+  exit 1
+fi
+if [[ ! "$selected_sed_version" =~ ^(.*/)?sed(\.exe)?[[:space:]]+\(GNU[[:space:]]+sed\)[[:space:]]+4\.9[[:space:]]*$ ]]; then
+  echo "M12 chained sed assertion failed: expected GNU sed 4.9, got '$selected_sed_version'"
+  exit 1
+fi
+if [[ ! "$selected_make_version" =~ GNU[[:space:]]+Make[[:space:]]+4\.4\.1 ]]; then
+  echo "M12 chained make assertion failed: expected GNU Make 4.4.1, got '$selected_make_version'"
+  exit 1
+fi
+if [[ ! "$selected_grep_version" =~ ^(.*/)?grep(\.exe)?[[:space:]]+\(GNU[[:space:]]+grep\)[[:space:]]+3\.12([[:space:]].*)?$ ]]; then
+  echo "M12 chained grep assertion failed: expected GNU grep 3.12, got '$selected_grep_version'"
+  exit 1
+fi
+selected_awk="$(command -v awk || true)"
+selected_awk_version=
+if [ -n "$selected_awk" ]; then
+  selected_awk_version="$("$selected_awk" --version 2>/dev/null | head -1 || true)"
+fi
+tar -xJf "$diff_src_u" -C "$top/src" --strip-components=1
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  sed -i -E "s/^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__/#if 0 \\/\\* M12 headerless PoC: disable Cygwin Win32 locale fallback *\\//g" "$top/src/lib/localcharset.c"
+fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  echo "M12 localcharset patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/lib/localename-unsafe.c"; then
+  sed -i "s/defined WINDOWS_NATIVE || defined __CYGWIN__/defined WINDOWS_NATIVE/g" "$top/src/lib/localename-unsafe.c"
+  if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/lib/localename-unsafe.c"; then
+    echo "M12 localename patch failed: __CYGWIN__ guard still present"
+    exit 1
+  fi
+fi
+cd "$top/build"
+which gcc || true
+gcc --version || true
+"$selected_make" --version || true
+"$selected_grep" --version || true
+export ac_cv_header_windows_h=no
+export gl_cv_header_windows_h=no
+export gl_cv_clean_version_stddef=yes
+export CFLAGS="-std=gnu17 -g -O2 -DGNULIB_REGEX_SINGLE_THREAD"
+configure_flags="--build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --disable-threads --without-libintl-prefix --without-libiconv-prefix"
+if ! SED="$selected_sed" MAKE="$selected_make" GREP="$selected_grep" "$top/src/configure" $configure_flags; then
+  echo 'M12 diffutils configure failed; config.log follows'
+  test -f config.log && cat config.log
+  exit 1
+fi
+build_jobs="$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2)"
+if "$selected_make" V=1 -j"$build_jobs" -C lib all && "$selected_make" V=1 -C src paths.h version.h && "$selected_make" V=1 -j"$build_jobs" -C src diff.exe cmp.exe; then
+  echo "M12 built diff.exe/cmp.exe via preferred staged targets"
+elif "$selected_make" V=1 -j"$build_jobs" -C src all; then
+  echo "M12 preferred build path failed; built src/all fallback"
+else
+  "$selected_make" V=1 -j"$build_jobs"
+fi
+if [ ! -f src/diff.exe ]; then
+  echo "M12 diffutils build failed: src/diff.exe missing after build"
+  exit 1
+fi
+if [ ! -f src/cmp.exe ]; then
+  echo "M12 diffutils build failed: src/cmp.exe missing after build"
+  exit 1
+fi
+cp src/diff.exe "$out_u/usr/bin/diff.exe"
+cp src/cmp.exe "$out_u/usr/bin/cmp.exe"
+cat /usr/bin/msys-2.0.dll > "$out_u/usr/bin/msys-2.0.dll"
+"$out_u/usr/bin/diff.exe" --version > "$out_u/diffutils-source-version.txt"
+"$out_u/usr/bin/cmp.exe" --version > "$out_u/cmp-source-version.txt"
+m8sed_store_path="$(printf '%s\n' "$m8sed_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m9make_store_path="$(printf '%s\n' "$m9make_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m10grep_store_path="$(printf '%s\n' "$m10grep_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+{
+  echo diffutils-src-sha256=__DIFF_SRC_SHA__
+  echo m8sed-store-path="$m8sed_store_path"
+  echo m9make-store-path="$m9make_store_path"
+  echo m10grep-store-path="$m10grep_store_path"
+  echo selected-sed-path="$selected_sed"
+  echo selected-sed-version="$selected_sed_version"
+  echo selected-make-path="$selected_make"
+  echo selected-make-version="$selected_make_version"
+  echo selected-grep-path="$selected_grep"
+  echo selected-grep-version="$selected_grep_version"
+  echo selected-awk-path="$selected_awk"
+  echo selected-awk-version="$selected_awk_version"
+  echo diffutils-configure-flags="$configure_flags"
+  echo diffutils-cflags="$CFLAGS"
+  echo seed-gcc-version="$(gcc --version | head -1)"
+  echo seed-packaged-diffutils-version="__SEED_DIFFUTILS_VERSION__"
+  echo seed-packaged-gawk-version="__SEED_GAWK_VERSION__"
+  echo seed-runtime-msys-dll=/usr/bin/msys-2.0.dll
+} > "$out_u/build-provenance.txt"
+chmod -R u+w "$top" || true
+'@
+$diffSourceScript = $diffSourceScript.Replace('__DIFF_SRC_SHA__', $diffSrcSha)
+$diffSourceScript = $diffSourceScript.Replace('__SEED_DIFFUTILS_VERSION__', $seedDiffutilsVersion)
+$diffSourceScript = $diffSourceScript.Replace('__SEED_GAWK_VERSION__', $seedGawkVersion)
+
+$gawkSourceScript = @'
+set -euxo pipefail
+export MSYSTEM=MSYS
+export PATH=/usr/bin
+top="$(/usr/bin/cygpath -u "$NIX_BUILD_TOP")"
+out_u="$(/usr/bin/cygpath -u "$out")"
+gawk_src_u="$(/usr/bin/cygpath -u "$gawk_src")"
+m8sed_u="$(/usr/bin/cygpath -u "$m8Sed")"
+m9make_u="$(/usr/bin/cygpath -u "$m9Make")"
+m10grep_u="$(/usr/bin/cygpath -u "$m10Grep")"
+m12diff_u="$(/usr/bin/cygpath -u "$m12Diffutils")"
+mkdir -p "$top/src" "$top/build" "$out_u/usr/bin"
+export PATH="$m12diff_u/usr/bin:$m10grep_u/usr/bin:$m9make_u/usr/bin:$m8sed_u/usr/bin:/usr/bin"
+selected_sed="$(command -v sed)"
+selected_make="$(command -v make)"
+selected_grep="$(command -v grep)"
+selected_diff="$(command -v diff)"
+selected_cmp="$(command -v cmp)"
+selected_awk="$(command -v awk)"
+selected_sed_version="$("$selected_sed" --version | head -1)"
+selected_make_version="$("$selected_make" --version | head -1)"
+selected_grep_version="$("$selected_grep" --version | head -1)"
+selected_diff_version="$("$selected_diff" --version | head -1)"
+selected_cmp_version="$("$selected_cmp" --version | head -1)"
+selected_awk_version="$("$selected_awk" --version 2>/dev/null | head -1 || true)"
+if [[ "$selected_sed" != "$m8sed_u"* ]]; then
+  echo "M13 chained sed assertion failed: selected sed path '$selected_sed' is not under '$m8sed_u'"
+  exit 1
+fi
+if [[ "$selected_make" != "$m9make_u"* ]]; then
+  echo "M13 chained make assertion failed: selected make path '$selected_make' is not under '$m9make_u'"
+  exit 1
+fi
+if [[ "$selected_grep" != "$m10grep_u"* ]]; then
+  echo "M13 chained grep assertion failed: selected grep path '$selected_grep' is not under '$m10grep_u'"
+  exit 1
+fi
+if [[ "$selected_diff" != "$m12diff_u"* ]]; then
+  echo "M13 chained diff assertion failed: selected diff path '$selected_diff' is not under '$m12diff_u'"
+  exit 1
+fi
+if [[ "$selected_cmp" != "$m12diff_u"* ]]; then
+  echo "M13 chained cmp assertion failed: selected cmp path '$selected_cmp' is not under '$m12diff_u'"
+  exit 1
+fi
+if [[ ! "$selected_sed_version" =~ ^(.*/)?sed(\.exe)?[[:space:]]+\(GNU[[:space:]]+sed\)[[:space:]]+4\.9[[:space:]]*$ ]]; then
+  echo "M13 chained sed assertion failed: expected GNU sed 4.9, got '$selected_sed_version'"
+  exit 1
+fi
+if [[ ! "$selected_make_version" =~ GNU[[:space:]]+Make[[:space:]]+4\.4\.1 ]]; then
+  echo "M13 chained make assertion failed: expected GNU Make 4.4.1, got '$selected_make_version'"
+  exit 1
+fi
+if [[ ! "$selected_grep_version" =~ ^(.*/)?grep(\.exe)?[[:space:]]+\(GNU[[:space:]]+grep\)[[:space:]]+3\.12([[:space:]].*)?$ ]]; then
+  echo "M13 chained grep assertion failed: expected GNU grep 3.12, got '$selected_grep_version'"
+  exit 1
+fi
+if [[ ! "$selected_diff_version" =~ ^(.*/)?diff(\.exe)?[[:space:]]+\(GNU[[:space:]]+diffutils\)[[:space:]]+3\.12([[:space:]].*)?$ ]]; then
+  echo "M13 chained diff assertion failed: expected GNU diffutils 3.12, got '$selected_diff_version'"
+  exit 1
+fi
+if [[ ! "$selected_cmp_version" =~ ^(.*/)?cmp(\.exe)?[[:space:]]+\(GNU[[:space:]]+diffutils\)[[:space:]]+3\.12([[:space:]].*)?$ ]]; then
+  echo "M13 chained cmp assertion failed: expected GNU diffutils 3.12, got '$selected_cmp_version'"
+  exit 1
+fi
+tar -xJf "$gawk_src_u" -C "$top/src" --strip-components=1
+if grep -q '#include <windows.h>' "$top/src/posix/gawkmisc.c"; then
+  sed -i 's|#include <windows.h>|/* M13 headerless PoC: avoid windows.h dependency in MSYS branch */|g' "$top/src/posix/gawkmisc.c"
+fi
+if grep -q '#include <windows.h>' "$top/src/posix/gawkmisc.c"; then
+  echo "M13 gawkmisc patch failed: windows.h include still present"
+  exit 1
+fi
+cd "$top/build"
+which gcc || true
+gcc --version || true
+"$selected_make" --version || true
+"$selected_grep" --version || true
+"$selected_diff" --version || true
+"$selected_cmp" --version || true
+if [ -n "$selected_awk_version" ]; then
+  "$selected_awk" --version || true
+fi
+export ac_cv_header_windows_h=no
+export gl_cv_header_windows_h=no
+export CFLAGS="-std=gnu17 -g -O2"
+configure_flags="--build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --disable-mpfr --disable-pma --disable-extensions --without-libintl-prefix --without-libiconv-prefix --with-readline=no --disable-dependency-tracking"
+if ! SED="$selected_sed" MAKE="$selected_make" AWK="$selected_awk" "$top/src/configure" $configure_flags; then
+  echo 'M13 gawk configure failed; config.log follows'
+  test -f config.log && cat config.log
+  exit 1
+fi
+build_jobs="$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2)"
+if "$selected_make" V=1 -j"$build_jobs" -C support all && "$selected_make" V=1 -j"$build_jobs" gawk.exe; then
+  echo "M13 built gawk.exe via staged support/all then gawk.exe targets"
+elif "$selected_make" V=1 -j"$build_jobs" gawk.exe; then
+  echo "M13 support/all path failed; built gawk.exe directly"
+else
+  "$selected_make" V=1 -j"$build_jobs"
+fi
+if [ ! -f gawk.exe ]; then
+  echo "M13 gawk build failed: gawk.exe missing after build"
+  exit 1
+fi
+cp gawk.exe "$out_u/usr/bin/gawk.exe"
+cp gawk.exe "$out_u/usr/bin/awk.exe"
+cat /usr/bin/msys-2.0.dll > "$out_u/usr/bin/msys-2.0.dll"
+"$out_u/usr/bin/gawk.exe" --version > "$out_u/gawk-source-version.txt"
+"$out_u/usr/bin/awk.exe" --version > "$out_u/awk-source-version.txt"
+path_check_awk="$(PATH="$out_u/usr/bin:$m12diff_u/usr/bin:$m10grep_u/usr/bin:$m9make_u/usr/bin:$m8sed_u/usr/bin:/usr/bin" command -v awk)"
+path_check_gawk="$(PATH="$out_u/usr/bin:$m12diff_u/usr/bin:$m10grep_u/usr/bin:$m9make_u/usr/bin:$m8sed_u/usr/bin:/usr/bin" command -v gawk)"
+if [[ "$path_check_awk" != "$out_u/usr/bin/awk" && "$path_check_awk" != "$out_u/usr/bin/awk.exe" ]]; then
+  echo "M13 PATH-selection check failed: command -v awk resolved to '$path_check_awk'"
+  exit 1
+fi
+if [[ "$path_check_gawk" != "$out_u/usr/bin/gawk" && "$path_check_gawk" != "$out_u/usr/bin/gawk.exe" ]]; then
+  echo "M13 PATH-selection check failed: command -v gawk resolved to '$path_check_gawk'"
+  exit 1
+fi
+if [[ "$(PATH="$out_u/usr/bin:$m12diff_u/usr/bin:$m10grep_u/usr/bin:$m9make_u/usr/bin:$m8sed_u/usr/bin:/usr/bin" awk 'BEGIN { print 7 }')" != "7" ]]; then
+  echo "M13 PATH-selection awk execution failed"
+  exit 1
+fi
+m8sed_store_path="$(printf '%s\n' "$m8sed_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m9make_store_path="$(printf '%s\n' "$m9make_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m10grep_store_path="$(printf '%s\n' "$m10grep_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m12diff_store_path="$(printf '%s\n' "$m12diff_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+{
+  echo gawk-src-url="__GAWK_SRC_URL__"
+  echo gawk-src-sha256=__GAWK_SRC_SHA__
+  echo gawk-source-version="__GAWK_SOURCE_VERSION__"
+  echo m8sed-store-path="$m8sed_store_path"
+  echo m9make-store-path="$m9make_store_path"
+  echo m10grep-store-path="$m10grep_store_path"
+  echo m12diffutils-store-path="$m12diff_store_path"
+  echo selected-sed-path="$selected_sed"
+  echo selected-sed-version="$selected_sed_version"
+  echo selected-make-path="$selected_make"
+  echo selected-make-version="$selected_make_version"
+  echo selected-grep-path="$selected_grep"
+  echo selected-grep-version="$selected_grep_version"
+  echo selected-diff-path="$selected_diff"
+  echo selected-diff-version="$selected_diff_version"
+  echo selected-cmp-path="$selected_cmp"
+  echo selected-cmp-version="$selected_cmp_version"
+  echo build-time-awk-path="$selected_awk"
+  echo build-time-awk-version="$selected_awk_version"
+  echo seed-packaged-gawk-version="__SEED_GAWK_VERSION__"
+  echo gawk-configure-flags="$configure_flags"
+  echo gawk-cflags="$CFLAGS"
+  echo path-check-awk="$path_check_awk"
+  echo path-check-gawk="$path_check_gawk"
+  echo seed-gcc-version="$(gcc --version | head -1)"
+  echo seed-runtime-msys-dll=/usr/bin/msys-2.0.dll
+} > "$out_u/build-provenance.txt"
+chmod -R u+w "$top" || true
+'@
+$gawkSourceScript = $gawkSourceScript.Replace('__GAWK_SRC_URL__', $gawkSrcUrl)
+$gawkSourceScript = $gawkSourceScript.Replace('__GAWK_SRC_SHA__', $gawkSrcSha)
+$gawkSourceScript = $gawkSourceScript.Replace('__GAWK_SOURCE_VERSION__', $gawkSourceVersion)
+$gawkSourceScript = $gawkSourceScript.Replace('__SEED_GAWK_VERSION__', $seedGawkVersion)
+
+  [pscustomobject]@{
+    SedSourceScript = $sedSourceScript
+    MakeSourceScript = $makeSourceScript
+    GrepSourceScript = $grepSourceScript
+    DiffSourceScript = $diffSourceScript
+    GawkSourceScript = $gawkSourceScript
+  }
+}
+
+function Get-WindowsBootstrapM8SedSourceScript {
+  param([Parameter(Mandatory = $true)][string]$SedSrcSha)
+
+  (
+    New-WindowsBootstrapPredecessorSourceScripts `
+      -SedSrcSha $SedSrcSha `
+      -MakeSrcSha '' `
+      -GrepSrcSha '' `
+      -DiffSrcSha '' `
+      -GawkSrcUrl '' `
+      -GawkSrcSha '' `
+      -GawkSourceVersion '' `
+      -SeedMakeVersion '' `
+      -SeedGrepVersion '' `
+      -SeedDiffutilsVersion '' `
+      -SeedGawkVersion ''
+  ).SedSourceScript
+}
+
+function Get-WindowsBootstrapM9MakeSourceScript {
+  param(
+    [Parameter(Mandatory = $true)][string]$MakeSrcSha,
+    [Parameter(Mandatory = $true)][string]$SeedMakeVersion
+  )
+
+  (
+    New-WindowsBootstrapPredecessorSourceScripts `
+      -SedSrcSha '' `
+      -MakeSrcSha $MakeSrcSha `
+      -GrepSrcSha '' `
+      -DiffSrcSha '' `
+      -GawkSrcUrl '' `
+      -GawkSrcSha '' `
+      -GawkSourceVersion '' `
+      -SeedMakeVersion $SeedMakeVersion `
+      -SeedGrepVersion '' `
+      -SeedDiffutilsVersion '' `
+      -SeedGawkVersion ''
+  ).MakeSourceScript
+}
+
+function Get-WindowsBootstrapM10GrepSourceScript {
+  param(
+    [Parameter(Mandatory = $true)][string]$GrepSrcSha,
+    [Parameter(Mandatory = $true)][string]$SeedGrepVersion,
+    [Parameter(Mandatory = $true)][string]$SeedMakeVersion
+  )
+
+  (
+    New-WindowsBootstrapPredecessorSourceScripts `
+      -SedSrcSha '' `
+      -MakeSrcSha '' `
+      -GrepSrcSha $GrepSrcSha `
+      -DiffSrcSha '' `
+      -GawkSrcUrl '' `
+      -GawkSrcSha '' `
+      -GawkSourceVersion '' `
+      -SeedMakeVersion $SeedMakeVersion `
+      -SeedGrepVersion $SeedGrepVersion `
+      -SeedDiffutilsVersion '' `
+      -SeedGawkVersion ''
+  ).GrepSourceScript
+}
+
+function Get-WindowsBootstrapM12DiffutilsSourceScript {
+  param(
+    [Parameter(Mandatory = $true)][string]$DiffutilsSrcSha,
+    [Parameter(Mandatory = $true)][string]$SeedDiffutilsVersion,
+    [Parameter(Mandatory = $true)][string]$SeedGawkVersion
+  )
+
+  (
+    New-WindowsBootstrapPredecessorSourceScripts `
+      -SedSrcSha '' `
+      -MakeSrcSha '' `
+      -GrepSrcSha '' `
+      -DiffSrcSha $DiffutilsSrcSha `
+      -GawkSrcUrl '' `
+      -GawkSrcSha '' `
+      -GawkSourceVersion '' `
+      -SeedMakeVersion '' `
+      -SeedGrepVersion '' `
+      -SeedDiffutilsVersion $SeedDiffutilsVersion `
+      -SeedGawkVersion $SeedGawkVersion
+  ).DiffSourceScript
+}
+
+function Get-WindowsBootstrapM13GawkSourceScript {
+  param(
+    [Parameter(Mandatory = $true)][string]$GawkSrcUrl,
+    [Parameter(Mandatory = $true)][string]$GawkSrcSha,
+    [Parameter(Mandatory = $true)][string]$GawkSourceVersion,
+    [Parameter(Mandatory = $true)][string]$SeedGawkVersion
+  )
+
+  (
+    New-WindowsBootstrapPredecessorSourceScripts `
+      -SedSrcSha '' `
+      -MakeSrcSha '' `
+      -GrepSrcSha '' `
+      -DiffSrcSha '' `
+      -GawkSrcUrl $GawkSrcUrl `
+      -GawkSrcSha $GawkSrcSha `
+      -GawkSourceVersion $GawkSourceVersion `
+      -SeedMakeVersion '' `
+      -SeedGrepVersion '' `
+      -SeedDiffutilsVersion '' `
+      -SeedGawkVersion $SeedGawkVersion
+  ).GawkSourceScript
+}
+
+function New-WindowsBootstrapM8SedDerivationNix {
+  param([Parameter(Mandatory = $true)][string]$SedSourceScript)
+
+  $sedSourceScriptEscaped = ConvertTo-WindowsBootstrapNixIndentedString $SedSourceScript
+  $template = @'
+  m8Sed = common.mkWindowsCmdDerivation {
+    name = "m8-gnused-source-smoke";
+    attrs = {
+      seed = seed;
+      sed_src = sedSrc;
+      sedSourceScript = ''
+__M8_SED_SOURCE_SCRIPT__
+'';
+    };
+    passAsFile = [ "sedSourceScript" ];
+    command = "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && %seed%\\usr\\bin\\bash.exe %sedSourceScriptPath%";
+  };
+'@
+  $template.Replace('__M8_SED_SOURCE_SCRIPT__', $sedSourceScriptEscaped)
+}
+
+function New-WindowsBootstrapM9MakeDerivationNix {
+  param([Parameter(Mandatory = $true)][string]$MakeSourceScript)
+
+  $makeSourceScriptEscaped = ConvertTo-WindowsBootstrapNixIndentedString $MakeSourceScript
+  $template = @'
+  m9Make = common.mkWindowsCmdDerivation {
+    name = "m9-gnumake-chained-source-smoke";
+    attrs = {
+      seed = seed;
+      m8Sed = m8Sed;
+      make_src = makeSrc;
+      makeSourceScript = ''
+__M9_MAKE_SOURCE_SCRIPT__
+'';
+    };
+    passAsFile = [ "makeSourceScript" ];
+    command = "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%m8Sed%\\usr\\bin;%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && %seed%\\usr\\bin\\bash.exe %makeSourceScriptPath%";
+  };
+'@
+  $template.Replace('__M9_MAKE_SOURCE_SCRIPT__', $makeSourceScriptEscaped)
+}
+
+function New-WindowsBootstrapM10GrepDerivationNix {
+  param([Parameter(Mandatory = $true)][string]$GrepSourceScript)
+
+  $grepSourceScriptEscaped = ConvertTo-WindowsBootstrapNixIndentedString $GrepSourceScript
+  $template = @'
+  m10Grep = common.mkWindowsCmdDerivation {
+    name = "m10-gnugrep-chained-source-smoke";
+    attrs = {
+      seed = seed;
+      m8Sed = m8Sed;
+      m9Make = m9Make;
+      grep_src = grepSrc;
+      grepSourceScript = ''
+__M10_GREP_SOURCE_SCRIPT__
+'';
+    };
+    passAsFile = [ "grepSourceScript" ];
+    command = "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%m9Make%\\usr\\bin;%m8Sed%\\usr\\bin;%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && %seed%\\usr\\bin\\bash.exe %grepSourceScriptPath%";
+  };
+'@
+  $template.Replace('__M10_GREP_SOURCE_SCRIPT__', $grepSourceScriptEscaped)
+}
+
+function New-WindowsBootstrapM12DiffutilsDerivationNix {
+  param([Parameter(Mandatory = $true)][string]$DiffSourceScript)
+
+  $diffSourceScriptEscaped = ConvertTo-WindowsBootstrapNixIndentedString $DiffSourceScript
+  $template = @'
+  m12Diffutils = common.mkWindowsCmdDerivation {
+    name = "m12-diffutils-chained-source-smoke";
+    attrs = {
+      seed = seed;
+      m8Sed = m8Sed;
+      m9Make = m9Make;
+      m10Grep = m10Grep;
+      diff_src = diffSrc;
+      diffSourceScript = ''
+__M12_DIFF_SOURCE_SCRIPT__
+'';
+    };
+    passAsFile = [ "diffSourceScript" ];
+    command = "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%m10Grep%\\usr\\bin;%m9Make%\\usr\\bin;%m8Sed%\\usr\\bin;%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && %seed%\\usr\\bin\\bash.exe %diffSourceScriptPath%";
+  };
+'@
+  $template.Replace('__M12_DIFF_SOURCE_SCRIPT__', $diffSourceScriptEscaped)
+}
+
+function New-WindowsBootstrapM13GawkDerivationNix {
+  param([Parameter(Mandatory = $true)][string]$GawkSourceScript)
+
+  $gawkSourceScriptEscaped = ConvertTo-WindowsBootstrapNixIndentedString $GawkSourceScript
+  $template = @'
+  m13Gawk = common.mkWindowsCmdDerivation {
+  name = "m13-gawk-chained-source-smoke";
+  attrs = {
+    seed = seed;
+    m8Sed = m8Sed;
+    m9Make = m9Make;
+    m10Grep = m10Grep;
+    m12Diffutils = m12Diffutils;
+    gawk_src = gawkSrc;
+    gawkSourceScript = ''
+__M13_GAWK_SOURCE_SCRIPT__
+'';
+  };
+  passAsFile = [ "gawkSourceScript" ];
+  command = "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%m12Diffutils%\\usr\\bin;%m10Grep%\\usr\\bin;%m9Make%\\usr\\bin;%m8Sed%\\usr\\bin;%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && %seed%\\usr\\bin\\bash.exe %gawkSourceScriptPath%";
+  };
+'@
+  $template.Replace('__M13_GAWK_SOURCE_SCRIPT__', $gawkSourceScriptEscaped)
+}
+
+function New-WindowsBootstrapPredecessorDerivationsNix {
+  param(
+    [Parameter(Mandatory = $true)][ValidateSet('Grep', 'Diffutils', 'Gawk')][string]$Through,
+    [AllowEmptyString()][string]$SedSourceScript = '',
+    [AllowEmptyString()][string]$MakeSourceScript = '',
+    [AllowEmptyString()][string]$GrepSourceScript = '',
+    [AllowEmptyString()][string]$DiffSourceScript = '',
+    [AllowEmptyString()][string]$GawkSourceScript = ''
+  )
+
+  $m8 = (New-WindowsBootstrapM8SedDerivationNix -SedSourceScript $SedSourceScript).TrimEnd("`r", "`n")
+  $m9 = (New-WindowsBootstrapM9MakeDerivationNix -MakeSourceScript $MakeSourceScript).TrimEnd("`r", "`n")
+  $m10 = (New-WindowsBootstrapM10GrepDerivationNix -GrepSourceScript $GrepSourceScript).TrimEnd("`r", "`n")
+  $prefix = $m8 + "`n`n" + $m9 + "`n`n" + $m10
+
+  if ($Through -eq 'Grep') {
+    return $prefix
+  }
+
+  $m12 = (New-WindowsBootstrapM12DiffutilsDerivationNix -DiffSourceScript $DiffSourceScript).TrimEnd("`r", "`n")
+  $withDiffutils = $prefix + "`n" + $m12
+  if ($Through -eq 'Diffutils') {
+    return $withDiffutils
+  }
+
+  $m13 = (New-WindowsBootstrapM13GawkDerivationNix -GawkSourceScript $GawkSourceScript).TrimEnd("`r", "`n")
+  $withDiffutils + "`n`n" + $m13
+}
