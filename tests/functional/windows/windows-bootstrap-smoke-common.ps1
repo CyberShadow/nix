@@ -191,10 +191,14 @@ function New-WindowsBootstrapPredecessorSourceScripts {
     [AllowEmptyString()][string]$GawkSrcUrl = '',
     [AllowEmptyString()][string]$GawkSrcSha = '',
     [AllowEmptyString()][string]$GawkSourceVersion = '',
+    [AllowEmptyString()][string]$FindutilsSrcUrl = '',
+    [AllowEmptyString()][string]$FindutilsSrcSha = '',
+    [AllowEmptyString()][string]$FindutilsSourceVersion = '',
     [AllowEmptyString()][string]$SeedMakeVersion = '',
     [AllowEmptyString()][string]$SeedGrepVersion = '',
     [AllowEmptyString()][string]$SeedDiffutilsVersion = '',
-    [AllowEmptyString()][string]$SeedGawkVersion = ''
+    [AllowEmptyString()][string]$SeedGawkVersion = '',
+    [AllowEmptyString()][string]$SeedFindutilsVersion = ''
   )
 
 $sedSourceScript = @'
@@ -673,12 +677,228 @@ $gawkSourceScript = $gawkSourceScript.Replace('__GAWK_SRC_SHA__', $gawkSrcSha)
 $gawkSourceScript = $gawkSourceScript.Replace('__GAWK_SOURCE_VERSION__', $gawkSourceVersion)
 $gawkSourceScript = $gawkSourceScript.Replace('__SEED_GAWK_VERSION__', $seedGawkVersion)
 
+$findutilsSourceScript = @'
+set -euxo pipefail
+export MSYSTEM=MSYS
+export PATH=/usr/bin
+top="$(/usr/bin/cygpath -u "$NIX_BUILD_TOP")"
+out_u="$(/usr/bin/cygpath -u "$out")"
+findutils_src_u="$(/usr/bin/cygpath -u "$findutils_src")"
+m8sed_u="$(/usr/bin/cygpath -u "$m8Sed")"
+m9make_u="$(/usr/bin/cygpath -u "$m9Make")"
+m10grep_u="$(/usr/bin/cygpath -u "$m10Grep")"
+m12diff_u="$(/usr/bin/cygpath -u "$m12Diffutils")"
+m13gawk_u="$(/usr/bin/cygpath -u "$m13Gawk")"
+mkdir -p "$top/src" "$top/build" "$out_u/usr/bin"
+export PATH="$m13gawk_u/usr/bin:$m12diff_u/usr/bin:$m10grep_u/usr/bin:$m9make_u/usr/bin:$m8sed_u/usr/bin:/usr/bin"
+selected_sed="$(command -v sed)"
+selected_make="$(command -v make)"
+selected_grep="$(command -v grep)"
+selected_diff="$(command -v diff)"
+selected_cmp="$(command -v cmp)"
+selected_awk="$(command -v awk)"
+selected_gawk="$(command -v gawk)"
+selected_sort="$(command -v sort)"
+selected_sed_version="$("$selected_sed" --version | head -1)"
+selected_make_version="$("$selected_make" --version | head -1)"
+selected_grep_version="$("$selected_grep" --version | head -1)"
+selected_diff_version="$("$selected_diff" --version | head -1)"
+selected_cmp_version="$("$selected_cmp" --version | head -1)"
+selected_awk_version="$("$selected_awk" --version 2>/dev/null | head -1 || true)"
+selected_gawk_version="$("$selected_gawk" --version 2>/dev/null | head -1 || true)"
+selected_sort_version="$("$selected_sort" --version 2>/dev/null | head -1 || true)"
+if [[ "$selected_sed" != "$m8sed_u"* ]]; then
+  echo "M14 chained sed assertion failed: selected sed path '$selected_sed' is not under '$m8sed_u'"
+  exit 1
+fi
+if [[ "$selected_make" != "$m9make_u"* ]]; then
+  echo "M14 chained make assertion failed: selected make path '$selected_make' is not under '$m9make_u'"
+  exit 1
+fi
+if [[ "$selected_grep" != "$m10grep_u"* ]]; then
+  echo "M14 chained grep assertion failed: selected grep path '$selected_grep' is not under '$m10grep_u'"
+  exit 1
+fi
+if [[ "$selected_diff" != "$m12diff_u"* ]]; then
+  echo "M14 chained diff assertion failed: selected diff path '$selected_diff' is not under '$m12diff_u'"
+  exit 1
+fi
+if [[ "$selected_cmp" != "$m12diff_u"* ]]; then
+  echo "M14 chained cmp assertion failed: selected cmp path '$selected_cmp' is not under '$m12diff_u'"
+  exit 1
+fi
+if [[ "$selected_awk" != "$m13gawk_u"* ]]; then
+  echo "M14 chained awk assertion failed: selected awk path '$selected_awk' is not under '$m13gawk_u'"
+  exit 1
+fi
+if [[ "$selected_gawk" != "$m13gawk_u"* ]]; then
+  echo "M14 chained gawk assertion failed: selected gawk path '$selected_gawk' is not under '$m13gawk_u'"
+  exit 1
+fi
+if [[ ! "$selected_sed_version" =~ ^(.*/)?sed(\.exe)?[[:space:]]+\(GNU[[:space:]]+sed\)[[:space:]]+4\.9[[:space:]]*$ ]]; then
+  echo "M14 chained sed assertion failed: expected GNU sed 4.9, got '$selected_sed_version'"
+  exit 1
+fi
+if [[ ! "$selected_make_version" =~ GNU[[:space:]]+Make[[:space:]]+4\.4\.1 ]]; then
+  echo "M14 chained make assertion failed: expected GNU Make 4.4.1, got '$selected_make_version'"
+  exit 1
+fi
+if [[ ! "$selected_grep_version" =~ ^(.*/)?grep(\.exe)?[[:space:]]+\(GNU[[:space:]]+grep\)[[:space:]]+3\.12([[:space:]].*)?$ ]]; then
+  echo "M14 chained grep assertion failed: expected GNU grep 3.12, got '$selected_grep_version'"
+  exit 1
+fi
+if [[ ! "$selected_diff_version" =~ ^(.*/)?diff(\.exe)?[[:space:]]+\(GNU[[:space:]]+diffutils\)[[:space:]]+3\.12([[:space:]].*)?$ ]]; then
+  echo "M14 chained diff assertion failed: expected GNU diffutils 3.12, got '$selected_diff_version'"
+  exit 1
+fi
+if [[ ! "$selected_cmp_version" =~ ^(.*/)?cmp(\.exe)?[[:space:]]+\(GNU[[:space:]]+diffutils\)[[:space:]]+3\.12([[:space:]].*)?$ ]]; then
+  echo "M14 chained cmp assertion failed: expected GNU diffutils 3.12, got '$selected_cmp_version'"
+  exit 1
+fi
+tar -xJf "$findutils_src_u" -C "$top/src" --strip-components=1
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/gl/lib/localcharset.c"; then
+  sed -i -E "s/^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__/#if 0 \\/\\* M14 headerless PoC: disable Cygwin Win32 locale fallback *\\//g" "$top/src/gl/lib/localcharset.c"
+fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/gl/lib/localcharset.c"; then
+  echo "M14 localcharset patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+if ! grep -q "M14 headerless PoC: disable Cygwin Win32 locale fallback" "$top/src/gl/lib/localcharset.c"; then
+  echo "M14 localcharset patch failed: marker missing"
+  exit 1
+fi
+if [ -f "$top/src/gnulib-tests/localcharset.c" ]; then
+  if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/gnulib-tests/localcharset.c"; then
+    sed -i -E "s/^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__/#if 0 \\/\\* M14 headerless PoC: disable Cygwin Win32 locale fallback *\\//g" "$top/src/gnulib-tests/localcharset.c"
+  fi
+  if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/gnulib-tests/localcharset.c"; then
+    echo "M14 gnulib-tests localcharset patch failed: __CYGWIN__ guard still present"
+    exit 1
+  fi
+  if ! grep -q "M14 headerless PoC: disable Cygwin Win32 locale fallback" "$top/src/gnulib-tests/localcharset.c"; then
+    echo "M14 gnulib-tests localcharset patch failed: marker missing"
+    exit 1
+  fi
+fi
+if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/gl/lib/localename-unsafe.c"; then
+  sed -i "s/defined WINDOWS_NATIVE || defined __CYGWIN__/defined WINDOWS_NATIVE \\/\\* M14 headerless PoC: strip Cygwin WinNLS branch *\\//g" "$top/src/gl/lib/localename-unsafe.c"
+fi
+if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/gl/lib/localename-unsafe.c"; then
+  echo "M14 localename patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+if ! grep -q "M14 headerless PoC: strip Cygwin WinNLS branch" "$top/src/gl/lib/localename-unsafe.c"; then
+  echo "M14 localename patch failed: marker missing"
+  exit 1
+fi
+if [ -f "$top/src/gnulib-tests/localename-unsafe.c" ]; then
+  if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/gnulib-tests/localename-unsafe.c"; then
+    sed -i "s/defined WINDOWS_NATIVE || defined __CYGWIN__/defined WINDOWS_NATIVE \\/\\* M14 headerless PoC: strip Cygwin WinNLS branch *\\//g" "$top/src/gnulib-tests/localename-unsafe.c"
+  fi
+  if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/gnulib-tests/localename-unsafe.c"; then
+    echo "M14 gnulib-tests localename patch failed: __CYGWIN__ guard still present"
+    exit 1
+  fi
+  if ! grep -q "M14 headerless PoC: strip Cygwin WinNLS branch" "$top/src/gnulib-tests/localename-unsafe.c"; then
+    echo "M14 gnulib-tests localename patch failed: marker missing"
+    exit 1
+  fi
+fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/gl/lib/mountlist.c"; then
+  sed -i -E "s/^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__/#if 0 \\/\\* M14 headerless PoC: disable Cygwin mountlist Win32 branch *\\//g" "$top/src/gl/lib/mountlist.c"
+fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/gl/lib/mountlist.c"; then
+  echo "M14 mountlist patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+if ! grep -q "M14 headerless PoC: disable Cygwin mountlist Win32 branch" "$top/src/gl/lib/mountlist.c"; then
+  echo "M14 mountlist patch failed: marker missing"
+  exit 1
+fi
+cd "$top/build"
+which gcc || true
+gcc --version || true
+"$selected_make" --version || true
+"$selected_grep" --version || true
+"$selected_diff" --version || true
+"$selected_cmp" --version || true
+"$selected_awk" --version || true
+"$selected_gawk" --version || true
+"$selected_sort" --version || true
+export gl_cv_clean_version_stddef=yes
+export CFLAGS="-std=gnu17 -g -O2"
+configure_flags="--build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --without-selinux --without-libintl-prefix --without-libiconv-prefix --disable-dependency-tracking --localstatedir=/var/cache SORT=/usr/bin/sort DEFAULT_ARG_SIZE=32768"
+if ! SED="$selected_sed" MAKE="$selected_make" AWK="$selected_awk" "$top/src/configure" $configure_flags; then
+  echo 'M14 findutils configure failed; config.log follows'
+  test -f config.log && cat config.log
+  exit 1
+fi
+build_jobs="$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2)"
+"$selected_make" V=1 -j"$build_jobs"
+if [ ! -f find/find.exe ]; then
+  echo "M14 findutils build failed: find/find.exe missing after build"
+  exit 1
+fi
+if [ ! -f xargs/xargs.exe ]; then
+  echo "M14 findutils build failed: xargs/xargs.exe missing after build"
+  exit 1
+fi
+cp find/find.exe "$out_u/usr/bin/find.exe"
+cp xargs/xargs.exe "$out_u/usr/bin/xargs.exe"
+cat /usr/bin/msys-2.0.dll > "$out_u/usr/bin/msys-2.0.dll"
+"$out_u/usr/bin/find.exe" --version > "$out_u/findutils-source-version.txt"
+"$out_u/usr/bin/xargs.exe" --version > "$out_u/xargs-source-version.txt"
+m8sed_store_path="$(printf '%s\n' "$m8sed_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m9make_store_path="$(printf '%s\n' "$m9make_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m10grep_store_path="$(printf '%s\n' "$m10grep_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m12diff_store_path="$(printf '%s\n' "$m12diff_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+m13gawk_store_path="$(printf '%s\n' "$m13gawk_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
+{
+  echo findutils-src-url="__FINDUTILS_SRC_URL__"
+  echo findutils-src-sha256=__FINDUTILS_SRC_SHA__
+  echo findutils-source-version="__FINDUTILS_SOURCE_VERSION__"
+  echo m8sed-store-path="$m8sed_store_path"
+  echo m9make-store-path="$m9make_store_path"
+  echo m10grep-store-path="$m10grep_store_path"
+  echo m12diffutils-store-path="$m12diff_store_path"
+  echo m13gawk-store-path="$m13gawk_store_path"
+  echo selected-sed-path="$selected_sed"
+  echo selected-sed-version="$selected_sed_version"
+  echo selected-make-path="$selected_make"
+  echo selected-make-version="$selected_make_version"
+  echo selected-grep-path="$selected_grep"
+  echo selected-grep-version="$selected_grep_version"
+  echo selected-diff-path="$selected_diff"
+  echo selected-diff-version="$selected_diff_version"
+  echo selected-cmp-path="$selected_cmp"
+  echo selected-cmp-version="$selected_cmp_version"
+  echo selected-awk-path="$selected_awk"
+  echo selected-awk-version="$selected_awk_version"
+  echo selected-gawk-path="$selected_gawk"
+  echo selected-gawk-version="$selected_gawk_version"
+  echo findutils-configure-flags="$configure_flags"
+  echo findutils-cflags="$CFLAGS"
+  echo sort-path="$selected_sort"
+  echo sort-version="$selected_sort_version"
+  echo sort-provider=seed-coreutils
+  echo seed-gcc-version="$(gcc --version | head -1)"
+  echo seed-packaged-findutils-version="__SEED_FINDUTILS_VERSION__"
+  echo runtime-dll=msys-2.0.dll
+} > "$out_u/build-provenance.txt"
+chmod -R u+w "$top" || true
+'@
+$findutilsSourceScript = $findutilsSourceScript.Replace('__FINDUTILS_SRC_URL__', $FindutilsSrcUrl)
+$findutilsSourceScript = $findutilsSourceScript.Replace('__FINDUTILS_SRC_SHA__', $FindutilsSrcSha)
+$findutilsSourceScript = $findutilsSourceScript.Replace('__FINDUTILS_SOURCE_VERSION__', $FindutilsSourceVersion)
+$findutilsSourceScript = $findutilsSourceScript.Replace('__SEED_FINDUTILS_VERSION__', $SeedFindutilsVersion)
+
   [pscustomobject]@{
     SedSourceScript = $sedSourceScript
     MakeSourceScript = $makeSourceScript
     GrepSourceScript = $grepSourceScript
     DiffSourceScript = $diffSourceScript
     GawkSourceScript = $gawkSourceScript
+    FindutilsSourceScript = $findutilsSourceScript
   }
 }
 
@@ -791,6 +1011,34 @@ function Get-WindowsBootstrapM13GawkSourceScript {
       -SeedDiffutilsVersion '' `
       -SeedGawkVersion $SeedGawkVersion
   ).GawkSourceScript
+}
+
+function Get-WindowsBootstrapM14FindutilsSourceScript {
+  param(
+    [Parameter(Mandatory = $true)][string]$FindutilsSrcUrl,
+    [Parameter(Mandatory = $true)][string]$FindutilsSrcSha,
+    [Parameter(Mandatory = $true)][string]$FindutilsSourceVersion,
+    [Parameter(Mandatory = $true)][string]$SeedFindutilsVersion
+  )
+
+  (
+    New-WindowsBootstrapPredecessorSourceScripts `
+      -SedSrcSha '' `
+      -MakeSrcSha '' `
+      -GrepSrcSha '' `
+      -DiffSrcSha '' `
+      -GawkSrcUrl '' `
+      -GawkSrcSha '' `
+      -GawkSourceVersion '' `
+      -FindutilsSrcUrl $FindutilsSrcUrl `
+      -FindutilsSrcSha $FindutilsSrcSha `
+      -FindutilsSourceVersion $FindutilsSourceVersion `
+      -SeedMakeVersion '' `
+      -SeedGrepVersion '' `
+      -SeedDiffutilsVersion '' `
+      -SeedGawkVersion '' `
+      -SeedFindutilsVersion $SeedFindutilsVersion
+  ).FindutilsSourceScript
 }
 
 function New-WindowsBootstrapM8SedDerivationNix {
@@ -908,14 +1156,41 @@ __M13_GAWK_SOURCE_SCRIPT__
   $template.Replace('__M13_GAWK_SOURCE_SCRIPT__', $gawkSourceScriptEscaped)
 }
 
+function New-WindowsBootstrapM14FindutilsDerivationNix {
+  param([Parameter(Mandatory = $true)][string]$FindutilsSourceScript)
+
+  $findutilsSourceScriptEscaped = ConvertTo-WindowsBootstrapNixIndentedString $FindutilsSourceScript
+  $template = @'
+  m14Findutils = common.mkWindowsCmdDerivation {
+  name = "m14-findutils-chained-source-smoke";
+  attrs = {
+    seed = seed;
+    m8Sed = m8Sed;
+    m9Make = m9Make;
+    m10Grep = m10Grep;
+    m12Diffutils = m12Diffutils;
+    m13Gawk = m13Gawk;
+    findutils_src = findutilsSrc;
+    findutilsSourceScript = ''
+__M14_FINDUTILS_SOURCE_SCRIPT__
+'';
+  };
+  passAsFile = [ "findutilsSourceScript" ];
+  command = "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%m13Gawk%\\usr\\bin;%m12Diffutils%\\usr\\bin;%m10Grep%\\usr\\bin;%m9Make%\\usr\\bin;%m8Sed%\\usr\\bin;%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && %seed%\\usr\\bin\\bash.exe %findutilsSourceScriptPath%";
+  };
+'@
+  $template.Replace('__M14_FINDUTILS_SOURCE_SCRIPT__', $findutilsSourceScriptEscaped)
+}
+
 function New-WindowsBootstrapPredecessorDerivationsNix {
   param(
-    [Parameter(Mandatory = $true)][ValidateSet('Grep', 'Diffutils', 'Gawk')][string]$Through,
+    [Parameter(Mandatory = $true)][ValidateSet('Grep', 'Diffutils', 'Gawk', 'Findutils')][string]$Through,
     [AllowEmptyString()][string]$SedSourceScript = '',
     [AllowEmptyString()][string]$MakeSourceScript = '',
     [AllowEmptyString()][string]$GrepSourceScript = '',
     [AllowEmptyString()][string]$DiffSourceScript = '',
-    [AllowEmptyString()][string]$GawkSourceScript = ''
+    [AllowEmptyString()][string]$GawkSourceScript = '',
+    [AllowEmptyString()][string]$FindutilsSourceScript = ''
   )
 
   $m8 = (New-WindowsBootstrapM8SedDerivationNix -SedSourceScript $SedSourceScript).TrimEnd("`r", "`n")
@@ -934,5 +1209,11 @@ function New-WindowsBootstrapPredecessorDerivationsNix {
   }
 
   $m13 = (New-WindowsBootstrapM13GawkDerivationNix -GawkSourceScript $GawkSourceScript).TrimEnd("`r", "`n")
-  $withDiffutils + "`n`n" + $m13
+  $withGawk = $withDiffutils + "`n`n" + $m13
+  if ($Through -eq 'Gawk') {
+    return $withGawk
+  }
+
+  $m14 = (New-WindowsBootstrapM14FindutilsDerivationNix -FindutilsSourceScript $FindutilsSourceScript).TrimEnd("`r", "`n")
+  $withGawk + "`n`n" + $m14
 }
