@@ -904,8 +904,11 @@ m17 tar path with spaces payload
 
       Invoke-CapturedCommand -Label '3c) tar create plain archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-cf', $archivePath, '-C', $fixtureRoot, '.')
       $tarListOutput = Invoke-CapturedCommand -Label '3d) tar list plain archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-tf', $archivePath)
-      if ($tarListOutput -notmatch '(?m)^\./data/nested/notes\.txt$' -or $tarListOutput -notmatch '(?m)^\./data/space dir/file with spaces\.txt$' -or $tarListOutput -notmatch '(?m)^\./data/payload\.bin$') {
-        throw "Expected archive members missing in tar -tf output: $tarListOutput"
+      $tarMembers = @(($tarListOutput -split "`r?`n") | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 0 })
+      $expectedTarMembers = @('./data/nested/notes.txt', './data/space dir/file with spaces.txt', './data/payload.bin')
+      $missingTarMembers = @($expectedTarMembers | Where-Object { $tarMembers -notcontains $_ })
+      if ($missingTarMembers.Count -gt 0) {
+        throw "Expected archive members missing in tar -tf output: $($missingTarMembers -join ', '); got: $tarListOutput"
       }
       New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
       Invoke-CapturedCommand -Label '3e) tar extract plain archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-xf', $archivePath, '-C', $extractRoot)
