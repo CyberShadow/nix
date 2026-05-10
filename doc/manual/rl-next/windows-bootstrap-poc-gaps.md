@@ -4,7 +4,7 @@ prs: []
 ---
 
 The native Windows bootstrap smoke tests are intentionally still a proof of concept.
-The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep -> diffutils -> gawk -> findutils -> m4`), with M16 validating source-built GNU m4 1.4.21 `m4.exe` on top of source-built GNU findutils 4.10.0 `find.exe`/`xargs.exe` and the earlier chained predecessors.
+The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep -> diffutils -> gawk -> findutils -> m4 -> tar`), with M17 validating source-built GNU tar 1.35 `tar.exe` on top of source-built GNU m4 1.4.21 and the earlier chained predecessors.
 
 Known PoC gaps:
 
@@ -16,23 +16,27 @@ Known PoC gaps:
 - The first source-built tools still depend on MSYS2-provided GCC, binutils, runtime, shell, archive tools, and libraries.
 - The seed still carries packaged `gawk` and `findutils` bootstrap packages even though M13/M14 validate source-built `gawk.exe`/`awk.exe` and `find.exe`/`xargs.exe`; seed package removal is deferred.
 - M16 does not add seed `m4` or seed `bzip2`; GNU m4 is source-built from `.tar.xz` and the seed-shrink follow-up remains deferred.
+- M17 proves source-built GNU tar 1.35 after source-built GNU m4, but still uses seed `/usr/bin/tar` for bootstrap source unpack before source-built tar exists; this is deliberate and tracked in provenance.
+- M17 does not run upstream GNU tar test suites as acceptance criteria. The milestone is scoped to targeted `gnu`/`lib`/`src tar.exe` build targets and plain tar behavior smoke checks.
+- M17 keeps tar compatibility workarounds inline (including text/binary mode handling, localcharset headerless adjustment, cache variables, and LDADD fixups), with each marker recorded in build provenance.
 - M14 findutils still uses seed-provided `sort` and broader coreutils for configure/smoke-time behavior.
 - `locate`/`updatedb` remain intentionally deferred in M14 because findutils defaults embed `localstatedir` state paths that are out of scope for this PoC milestone.
 - The toolchain is MSYS/Cygwin-style POSIX on Windows, not MSVC-native and not MinGW-native.
 - Source compatibility patches are applied inline after unpacking upstream tarballs (including headerless PoC edits such as removing `windows.h` include dependency in gawk's MSYS-specific `gawkmisc.c` path and the M14 findutils gnulib locale/mountlist Windows/Cygwin branch edits). M16 now also applies inline `lib/localcharset.c` (`M16 headerless PoC: disable Cygwin Win32 locale fallback`) and `lib/localename-unsafe.c` (`M16 headerless PoC: strip Cygwin WinNLS branch`) patches to avoid `windows.h` inclusion in this headerless MSYS PoC path; these remain PoC-only and are tracked in smoke provenance. These need to become explicit package patches or be replaced with upstream/MSYS2-maintained patchsets where that is the better long-term boundary.
 - M16 additionally carries an inline MSYS linker workaround in `lib/execute.c` and `lib/spawn-pipe.c` that narrows `extended_environ` use away from `__MSYS__` (`M16 PoC: avoid extended_environ link gap on MSYS`) because m4 1.4.21's gnulib conditionals can reference `extended_environ` under `__CYGWIN__` while the `windows-path` object is not enabled for `host_os=msys`. This is PoC-only and tracked in smoke provenance.
 - GNU coreutils coverage is intentionally narrow. The current source smoke builds only the selected subset needed to prove progress, not the full package.
-- Upstream package test suites are not run as acceptance criteria. Each milestone uses a small behavior smoke instead. M16 additionally builds only targeted `lib` + `src/m4.exe` targets (not the upstream test-program build surface) to avoid headerful gnulib test-helper compilation in this headerless PoC path.
+- Upstream package test suites are not run as acceptance criteria. Each milestone uses a small behavior smoke instead. M16 builds targeted `lib` + `src/m4.exe` and M17 builds targeted `gnu` + `lib` + `src/tar.exe` rather than the full upstream test-program build surface.
 - Generated gnulib header ordering is handled explicitly in the coreutils smoke rather than through a general build framework.
 - Broad Windows API header exposure is avoided because current attempts have hit Windows store/build registration failures.
 - The bootstrap path does not yet provide a nixpkgs-style `stdenv`, setup hooks, dependency propagation, or package composition model.
 - VC Build Tools and MSVC/native-toolchain bootstrapping progress remain out of scope for these milestones.
 - There is no source-built compiler yet. Self-hosting currently means replacing early userland build tools one at a time, not replacing the compiler seed.
+- A source-built compression/archive stack replacement is not complete yet; M17 proves plain tar behavior, not full compression-toolchain replacement.
 - Store paths and provenance are validated by the smoke scripts, but there is not yet a higher-level binary cache, trust, or promotion story for these PoC outputs.
 
 Current milestone intent:
 
 - Keep the PoC isolated until the source-built tool chain is useful enough to justify landing.
-- Keep M16 focused on proving chained source-built GNU m4 on top of source-built findutils, then choose the next source-built GNU milestone while deferring seed shrinking and broad CI integration.
+- Keep M17 focused on proving a source-built archive tool after m4, not replacing the full archive/compression/bootstrap toolchain, while deferring seed shrinking and broad CI integration.
 - Keep compatibility decisions visible in the smoke scripts, then factor and normalize once the path is demonstrably working.
 - Defer VC/MSVC work until the POSIX bootstrap path has a clear boundary and a concrete reason to cross into native toolchains.
