@@ -390,6 +390,28 @@ if ! grep -q "M16 headerless PoC: strip Cygwin WinNLS branch" "$top/src/lib/loca
   echo "M16 localename patch failed: marker missing"
   exit 1
 fi
+if grep -q '^# if defined _WIN32 || defined __CYGWIN__$' "$top/src/lib/execute.c"; then
+  sed -i "s|^# if defined _WIN32 || defined __CYGWIN__$|# if defined _WIN32 || (defined __CYGWIN__ \&\& !defined __MSYS__) /* M16 PoC: avoid extended_environ link gap on MSYS */|g" "$top/src/lib/execute.c"
+fi
+if grep -q '^# if defined _WIN32 || defined __CYGWIN__$' "$top/src/lib/execute.c"; then
+  echo "M16 execute patch failed: extended_environ guard still unchanged"
+  exit 1
+fi
+if ! grep -q "M16 PoC: avoid extended_environ link gap on MSYS" "$top/src/lib/execute.c"; then
+  echo "M16 execute patch failed: marker missing"
+  exit 1
+fi
+if grep -q '^# if defined _WIN32 || defined __CYGWIN__$' "$top/src/lib/spawn-pipe.c"; then
+  sed -i "s|^# if defined _WIN32 || defined __CYGWIN__$|# if defined _WIN32 || (defined __CYGWIN__ \&\& !defined __MSYS__) /* M16 PoC: avoid extended_environ link gap on MSYS */|g" "$top/src/lib/spawn-pipe.c"
+fi
+if grep -q '^# if defined _WIN32 || defined __CYGWIN__$' "$top/src/lib/spawn-pipe.c"; then
+  echo "M16 spawn-pipe patch failed: extended_environ guard still unchanged"
+  exit 1
+fi
+if ! grep -q "M16 PoC: avoid extended_environ link gap on MSYS" "$top/src/lib/spawn-pipe.c"; then
+  echo "M16 spawn-pipe patch failed: marker missing"
+  exit 1
+fi
 cd "$top/build"
 which gcc || true
 gcc --version || true
@@ -483,6 +505,7 @@ m14findutils_store_path="$(printf '%s\n' "$m14findutils_u" | sed -E -e 's#^/(cyg
   echo m4-predefs-has-cygwin="$has_cygwin"
   echo m4-localcharset-patch="M16 headerless PoC: disable Cygwin Win32 locale fallback"
   echo m4-localename-patch="M16 headerless PoC: strip Cygwin WinNLS branch"
+  echo m4-extended-environ-msys-workaround="M16 PoC: avoid extended_environ link gap on MSYS"
   echo seed-gcc-version="$(gcc --version | head -1)"
   echo seed-binutils-version="$(ld --version | head -1)"
   echo seed-runtime-msys-dll=/usr/bin/msys-2.0.dll
@@ -810,6 +833,9 @@ ifdef(`__windows__', `native-branch', `msys-branch')
     }
     if ($provenanceText -notmatch '(?im)^m4-localename-patch=M16 headerless PoC: strip Cygwin WinNLS branch$') {
       throw "Expected localename patch marker in provenance output, got: $provenanceText"
+    }
+    if ($provenanceText -notmatch '(?im)^m4-extended-environ-msys-workaround=M16 PoC: avoid extended_environ link gap on MSYS$') {
+      throw "Expected extended_environ MSYS workaround marker in provenance output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^seed-gcc-version=' -or $provenanceText -notmatch '(?im)^seed-binutils-version=') {
       throw "Expected seed GCC/binutils markers in provenance output, got: $provenanceText"
