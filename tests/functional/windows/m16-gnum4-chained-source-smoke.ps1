@@ -368,6 +368,17 @@ if [[ ! "$selected_xargs_version" =~ ^(.*/)?xargs(\.exe)?[[:space:]]+\(GNU[[:spa
   exit 1
 fi
 tar -xJf "$m4_src_u" -C "$top/src" --strip-components=1
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  sed -i -E "s/^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__/#if 0 \\/\\* M16 headerless PoC: disable Cygwin Win32 locale fallback *\\//g" "$top/src/lib/localcharset.c"
+fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/localcharset.c"; then
+  echo "M16 localcharset patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+if ! grep -q "M16 headerless PoC: disable Cygwin Win32 locale fallback" "$top/src/lib/localcharset.c"; then
+  echo "M16 localcharset patch failed: marker missing"
+  exit 1
+fi
 cd "$top/build"
 which gcc || true
 gcc --version || true
@@ -459,6 +470,7 @@ m14findutils_store_path="$(printf '%s\n' "$m14findutils_u" | sed -E -e 's#^/(cyg
   echo m4-predefs-has-win32="$has_win32"
   echo m4-predefs-has-msys="$has_msys"
   echo m4-predefs-has-cygwin="$has_cygwin"
+  echo m4-localcharset-patch="M16 headerless PoC: disable Cygwin Win32 locale fallback"
   echo seed-gcc-version="$(gcc --version | head -1)"
   echo seed-binutils-version="$(ld --version | head -1)"
   echo seed-runtime-msys-dll=/usr/bin/msys-2.0.dll
@@ -780,6 +792,9 @@ ifdef(`__windows__', `native-branch', `msys-branch')
     }
     if ($provenanceText -notmatch '(?im)^m4-predefs-has-win32=' -or $provenanceText -notmatch '(?im)^m4-predefs-has-msys=' -or $provenanceText -notmatch '(?im)^m4-predefs-has-cygwin=') {
       throw "Expected predefined-macro markers in provenance output, got: $provenanceText"
+    }
+    if ($provenanceText -notmatch '(?im)^m4-localcharset-patch=M16 headerless PoC: disable Cygwin Win32 locale fallback$') {
+      throw "Expected localcharset patch marker in provenance output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^seed-gcc-version=' -or $provenanceText -notmatch '(?im)^seed-binutils-version=') {
       throw "Expected seed GCC/binutils markers in provenance output, got: $provenanceText"
