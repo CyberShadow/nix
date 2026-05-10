@@ -414,6 +414,7 @@ else
   echo "M16 m4 build failed: m4.exe missing after build"
   exit 1
 fi
+cp /usr/bin/sh.exe "$out_u/usr/bin/sh.exe"
 cat /usr/bin/msys-2.0.dll > "$out_u/usr/bin/msys-2.0.dll"
 "$out_u/usr/bin/m4.exe" --version > "$out_u/m4-source-version.txt"
 m8sed_store_path="$(printf '%s\n' "$m8sed_u" | sed -E -e 's#^/(cygdrive/)?[cC]/ProgramData/nix/store#/nix/store#' -e 's#^[cC]:/ProgramData/nix/store#/nix/store#')"
@@ -459,6 +460,7 @@ m14findutils_store_path="$(printf '%s\n' "$m14findutils_u" | sed -E -e 's#^/(cyg
   echo seed-gcc-version="$(gcc --version | head -1)"
   echo seed-binutils-version="$(ld --version | head -1)"
   echo seed-runtime-msys-dll=/usr/bin/msys-2.0.dll
+  echo runtime-shell=sh.exe
   echo seed-m4-package=not-used
   echo seed-bzip2-package=not-used
   echo runtime-dll=msys-2.0.dll
@@ -635,11 +637,15 @@ try {
     }
 
     $m4Exe = Join-Path $hostPath 'usr\bin\m4.exe'
+    $shellExe = Join-Path $hostPath 'usr\bin\sh.exe'
     $msysDll = Join-Path $hostPath 'usr\bin\msys-2.0.dll'
     $m4VersionPath = Join-Path $hostPath 'm4-source-version.txt'
     $provenancePath = Join-Path $hostPath 'build-provenance.txt'
     if (-not (Test-Path -LiteralPath $m4Exe -PathType Leaf)) {
       throw "Expected file missing: $m4Exe"
+    }
+    if (-not (Test-Path -LiteralPath $shellExe -PathType Leaf)) {
+      throw "Expected file missing: $shellExe"
     }
     if (-not (Test-Path -LiteralPath $msysDll -PathType Leaf)) {
       throw "Expected file missing: $msysDll"
@@ -766,6 +772,9 @@ ifdef(`__windows__', `native-branch', `msys-branch')
     }
     if ($provenanceText -notmatch '(?im)^runtime-dll=msys-2\.0\.dll$' -or $provenanceText -notmatch '(?im)^seed-runtime-msys-dll=/usr/bin/msys-2\.0\.dll$') {
       throw "Expected runtime DLL markers in provenance output, got: $provenanceText"
+    }
+    if ($provenanceText -notmatch '(?im)^runtime-shell=sh\.exe$') {
+      throw "Expected runtime shell marker in provenance output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^m4-predefs-has-win32=' -or $provenanceText -notmatch '(?im)^m4-predefs-has-msys=' -or $provenanceText -notmatch '(?im)^m4-predefs-has-cygwin=') {
       throw "Expected predefined-macro markers in provenance output, got: $provenanceText"
