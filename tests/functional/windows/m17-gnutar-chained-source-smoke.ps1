@@ -161,6 +161,17 @@ function Resolve-StorePathForHostAccess {
   return $StorePath
 }
 
+function ConvertTo-MsysPath {
+  param([Parameter(Mandatory = $true)][string]$Path)
+
+  if ($Path -match '^([A-Za-z]):\\(.*)$') {
+    $drive = $matches[1].ToLowerInvariant()
+    $tail = $matches[2] -replace '\\', '/'
+    return "/cygdrive/$drive/$tail"
+  }
+  return ($Path -replace '\\', '/')
+}
+
 function Test-LocalUserAbsent {
   param([Parameter(Mandatory = $true)][string]$Name)
 
@@ -891,6 +902,10 @@ try {
       $extractRoot = Join-Path $scratchDir 'extract-root'
       $archivePath = Join-Path $scratchDir 'plain.tar'
       $archiveStreamPath = Join-Path $scratchDir 'stream.tar'
+      $fixtureRootMsysPath = ConvertTo-MsysPath -Path $fixtureRoot
+      $extractRootMsysPath = ConvertTo-MsysPath -Path $extractRoot
+      $archiveMsysPath = ConvertTo-MsysPath -Path $archivePath
+      $archiveStreamMsysPath = ConvertTo-MsysPath -Path $archiveStreamPath
       New-Item -ItemType Directory -Path $fixtureNested -Force | Out-Null
       New-Item -ItemType Directory -Path $fixtureSpaceDir -Force | Out-Null
       Set-Content -LiteralPath (Join-Path $fixtureNested 'notes.txt') -Value @'
@@ -902,8 +917,8 @@ m17 tar path with spaces payload
       [byte[]]$binaryPayload = @(0x00, 0x7f, 0x80, 0xff, 0x10, 0x20, 0x30, 0x40, 0x55, 0xaa)
       [System.IO.File]::WriteAllBytes((Join-Path $fixtureData 'payload.bin'), $binaryPayload)
 
-      Invoke-CapturedCommand -Label '3c) tar create plain archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-cf', $archivePath, '-C', $fixtureRoot, '.')
-      $tarListOutput = Invoke-CapturedCommand -Label '3d) tar list plain archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-tf', $archivePath)
+      Invoke-CapturedCommand -Label '3c) tar create plain archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-cf', $archiveMsysPath, '-C', $fixtureRootMsysPath, '.')
+      $tarListOutput = Invoke-CapturedCommand -Label '3d) tar list plain archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-tf', $archiveMsysPath)
       $tarMembers = @(($tarListOutput -split "`r?`n") | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 0 })
       $expectedTarMembers = @('./data/nested/notes.txt', './data/space dir/file with spaces.txt', './data/payload.bin')
       $missingTarMembers = @($expectedTarMembers | Where-Object { $tarMembers -notcontains $_ })
@@ -911,7 +926,7 @@ m17 tar path with spaces payload
         throw "Expected archive members missing in tar -tf output: $($missingTarMembers -join ', '); got: $tarListOutput"
       }
       New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
-      Invoke-CapturedCommand -Label '3e) tar extract plain archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-xf', $archivePath, '-C', $extractRoot)
+      Invoke-CapturedCommand -Label '3e) tar extract plain archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-xf', $archiveMsysPath, '-C', $extractRootMsysPath)
       $extractedText = Get-Content -LiteralPath (Join-Path $extractRoot 'data\nested\notes.txt') -Raw
       if ($extractedText.Trim() -ne 'm17 tar text payload') {
         throw "Extracted text payload mismatch. Got: $extractedText"
@@ -930,11 +945,12 @@ m17 tar path with spaces payload
         }
       }
 
-      Invoke-CapturedCommand -Label '3f) tar stdout stream archive smoke' -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList @('/D', '/Q', '/C', "`"$tarExe`" -cf - -C `"$fixtureRoot`" . > `"$archiveStreamPath`"")
-      Invoke-CapturedCommand -Label '3g) tar list stdout stream archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-tf', $archiveStreamPath)
+      Invoke-CapturedCommand -Label '3f) tar stdout stream archive smoke' -FilePath 'C:\Windows\System32\cmd.exe' -ArgumentList @('/D', '/Q', '/C', "`"$tarExe`" -cf - -C `"$fixtureRootMsysPath`" . > `"$archiveStreamPath`"")
+      Invoke-CapturedCommand -Label '3g) tar list stdout stream archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-tf', $archiveStreamMsysPath)
       $streamExtractRoot = Join-Path $scratchDir 'stream-extract-root'
+      $streamExtractRootMsysPath = ConvertTo-MsysPath -Path $streamExtractRoot
       New-Item -ItemType Directory -Path $streamExtractRoot -Force | Out-Null
-      Invoke-CapturedCommand -Label '3h) tar extract stdout stream archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-xf', $archiveStreamPath, '-C', $streamExtractRoot)
+      Invoke-CapturedCommand -Label '3h) tar extract stdout stream archive smoke' -FilePath $tarExe -ArgumentList @('--force-local', '-xf', $archiveStreamMsysPath, '-C', $streamExtractRootMsysPath)
       [byte[]]$streamExtractedBinary = [System.IO.File]::ReadAllBytes((Join-Path $streamExtractRoot 'data\payload.bin'))
       if ($streamExtractedBinary.Length -ne $binaryPayload.Length) {
         throw "Stream archive extracted binary payload length mismatch. Expected $($binaryPayload.Length), got $($streamExtractedBinary.Length)"
