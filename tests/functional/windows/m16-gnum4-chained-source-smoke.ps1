@@ -518,6 +518,7 @@ m14findutils_store_path="$(printf '%s\n' "$m14findutils_u" | sed -E -e 's#^/(cyg
   echo seed-binutils-version="$(ld --version | head -1)"
   echo seed-runtime-msys-dll=/usr/bin/msys-2.0.dll
   echo runtime-shell=sh.exe
+  echo runtime-tmp-path=/tmp
   echo seed-m4-package=not-used
   echo seed-bzip2-package=not-used
   echo runtime-dll=msys-2.0.dll
@@ -723,6 +724,14 @@ try {
       throw "Expected GNU m4 1.4.21 marker in m4-source-version.txt, got: $m4VersionFileText"
     }
 
+    $runtimeTmpDir = Join-Path $hostPath 'tmp'
+    if (-not (Test-Path -LiteralPath $runtimeTmpDir -PathType Container)) {
+      New-Item -ItemType Directory -Path $runtimeTmpDir -Force | Out-Null
+    }
+    if (-not (Test-Path -LiteralPath $runtimeTmpDir -PathType Container)) {
+      throw "Expected runtime tmp directory to exist: $runtimeTmpDir"
+    }
+
     $scratchDir = Join-Path $env:TEMP ("m16-gnum4-smoke-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $scratchDir -Force | Out-Null
     try {
@@ -832,6 +841,9 @@ ifdef(`__windows__', `native-branch', `msys-branch')
     }
     if ($provenanceText -notmatch '(?im)^runtime-shell=sh\.exe$') {
       throw "Expected runtime shell marker in provenance output, got: $provenanceText"
+    }
+    if ($provenanceText -notmatch '(?im)^runtime-tmp-path=/tmp$') {
+      throw "Expected runtime tmp path marker in provenance output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^m4-predefs-has-win32=' -or $provenanceText -notmatch '(?im)^m4-predefs-has-msys=' -or $provenanceText -notmatch '(?im)^m4-predefs-has-cygwin=') {
       throw "Expected predefined-macro markers in provenance output, got: $provenanceText"
