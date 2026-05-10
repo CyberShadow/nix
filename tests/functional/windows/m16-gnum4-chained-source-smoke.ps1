@@ -379,6 +379,17 @@ if ! grep -q "M16 headerless PoC: disable Cygwin Win32 locale fallback" "$top/sr
   echo "M16 localcharset patch failed: marker missing"
   exit 1
 fi
+if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/lib/localename-unsafe.c"; then
+  sed -i "s/defined WINDOWS_NATIVE || defined __CYGWIN__/defined WINDOWS_NATIVE \\/\\* M16 headerless PoC: strip Cygwin WinNLS branch *\\//g" "$top/src/lib/localename-unsafe.c"
+fi
+if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/lib/localename-unsafe.c"; then
+  echo "M16 localename patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+if ! grep -q "M16 headerless PoC: strip Cygwin WinNLS branch" "$top/src/lib/localename-unsafe.c"; then
+  echo "M16 localename patch failed: marker missing"
+  exit 1
+fi
 cd "$top/build"
 which gcc || true
 gcc --version || true
@@ -471,6 +482,7 @@ m14findutils_store_path="$(printf '%s\n' "$m14findutils_u" | sed -E -e 's#^/(cyg
   echo m4-predefs-has-msys="$has_msys"
   echo m4-predefs-has-cygwin="$has_cygwin"
   echo m4-localcharset-patch="M16 headerless PoC: disable Cygwin Win32 locale fallback"
+  echo m4-localename-patch="M16 headerless PoC: strip Cygwin WinNLS branch"
   echo seed-gcc-version="$(gcc --version | head -1)"
   echo seed-binutils-version="$(ld --version | head -1)"
   echo seed-runtime-msys-dll=/usr/bin/msys-2.0.dll
@@ -795,6 +807,9 @@ ifdef(`__windows__', `native-branch', `msys-branch')
     }
     if ($provenanceText -notmatch '(?im)^m4-localcharset-patch=M16 headerless PoC: disable Cygwin Win32 locale fallback$') {
       throw "Expected localcharset patch marker in provenance output, got: $provenanceText"
+    }
+    if ($provenanceText -notmatch '(?im)^m4-localename-patch=M16 headerless PoC: strip Cygwin WinNLS branch$') {
+      throw "Expected localename patch marker in provenance output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^seed-gcc-version=' -or $provenanceText -notmatch '(?im)^seed-binutils-version=') {
       throw "Expected seed GCC/binutils markers in provenance output, got: $provenanceText"
