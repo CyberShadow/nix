@@ -391,7 +391,7 @@ if ! grep -q "M16 headerless PoC: strip Cygwin WinNLS branch" "$top/src/lib/loca
   exit 1
 fi
 if grep -q '^# if defined _WIN32 || defined __CYGWIN__$' "$top/src/lib/execute.c"; then
-  sed -i "s|^# if defined _WIN32 || defined __CYGWIN__$|# if defined _WIN32 || (defined __CYGWIN__ \&\& !defined __MSYS__) /* M16 PoC: avoid extended_environ link gap on MSYS */|g" "$top/src/lib/execute.c"
+  sed -i "s@^# if defined _WIN32 || defined __CYGWIN__\$@# if defined _WIN32 || (defined __CYGWIN__ \&\& !defined __MSYS__) /* M16 PoC: avoid extended_environ link gap on MSYS */@g" "$top/src/lib/execute.c"
 fi
 if grep -q '^# if defined _WIN32 || defined __CYGWIN__$' "$top/src/lib/execute.c"; then
   echo "M16 execute patch failed: extended_environ guard still unchanged"
@@ -402,7 +402,7 @@ if ! grep -q "M16 PoC: avoid extended_environ link gap on MSYS" "$top/src/lib/ex
   exit 1
 fi
 if grep -q '^# if defined _WIN32 || defined __CYGWIN__$' "$top/src/lib/spawn-pipe.c"; then
-  sed -i "s|^# if defined _WIN32 || defined __CYGWIN__$|# if defined _WIN32 || (defined __CYGWIN__ \&\& !defined __MSYS__) /* M16 PoC: avoid extended_environ link gap on MSYS */|g" "$top/src/lib/spawn-pipe.c"
+  sed -i "s@^# if defined _WIN32 || defined __CYGWIN__\$@# if defined _WIN32 || (defined __CYGWIN__ \&\& !defined __MSYS__) /* M16 PoC: avoid extended_environ link gap on MSYS */@g" "$top/src/lib/spawn-pipe.c"
 fi
 if grep -q '^# if defined _WIN32 || defined __CYGWIN__$' "$top/src/lib/spawn-pipe.c"; then
   echo "M16 spawn-pipe patch failed: extended_environ guard still unchanged"
