@@ -117,18 +117,37 @@ function Get-BuildOutputPath {
   $lines = ($OutputText -split "`r?`n") | Where-Object { $_.Trim().Length -gt 0 }
   $reversed = @($lines)
   [array]::Reverse($reversed)
+  $highConfidence = New-Object System.Collections.Generic.List[string]
+  $fallback = New-Object System.Collections.Generic.List[string]
 
   foreach ($line in $reversed) {
     $trim = $line.Trim()
-    if ($trim -match "^'?(\/nix\/store\/[^'\s]+)'?$") {
-      return $matches[1]
-    }
     if ($trim -match '^"([A-Za-z]:\\ProgramData\\nix\\store\\[^"]+)"(?:\s+(?:cached|downloaded)|\s+\((?:cached|downloaded)\))?$') {
-      return $matches[1]
+      $highConfidence.Add($matches[1])
+      continue
+    }
+    if ($trim -match '^"?(\/nix\/store\/[^"\s]+)"?(?:\s+(?:cached|downloaded)|\s+\((?:cached|downloaded)\))?$') {
+      $highConfidence.Add($matches[1])
+      continue
     }
     if ($trim -match '^([A-Za-z]:\\ProgramData\\nix\\store\\(?:[^\\\r\n]+\\)*[^\\\s"'']+)(?:\s+(?:cached|downloaded)|\s+\((?:cached|downloaded)\))?$') {
-      return $matches[1]
+      $highConfidence.Add($matches[1])
+      continue
     }
+    if ($trim -match "^'?(\/nix\/store\/[^'\s]+)'?$") {
+      $fallback.Add($matches[1])
+      continue
+    }
+    if ($trim -match '^([A-Za-z]:\\ProgramData\\nix\\store\\(?:[^\\\r\n]+\\)*[^\\\s"'']+)$') {
+      $fallback.Add($matches[1])
+      continue
+    }
+  }
+  if ($highConfidence.Count -gt 0) {
+    return $highConfidence[0]
+  }
+  if ($fallback.Count -gt 0) {
+    return $fallback[0]
   }
   throw 'Could not find build output path in nix-build output'
 }
@@ -749,8 +768,8 @@ __M16_M4_SOURCE_SCRIPT__
     passAsFile = [ "m4SourceScript" ];
     command = "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%m14Findutils%\\usr\\bin;%m13Gawk%\\usr\\bin;%m12Diffutils%\\usr\\bin;%m10Grep%\\usr\\bin;%m9Make%\\usr\\bin;%m8Sed%\\usr\\bin;%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && %seed%\\usr\\bin\\bash.exe %m4SourceScriptPath%";
   };
-in
-common.mkWindowsCmdDerivation {
+
+  m17Tar = common.mkWindowsCmdDerivation {
   name = "m17-gnutar-chained-source-smoke";
   attrs = {
     seed = seed;
@@ -768,7 +787,9 @@ __M17_TAR_SOURCE_SCRIPT__
   };
   passAsFile = [ "tarSourceScript" ];
   command = "setlocal EnableExtensions && set \"MSYSTEM=MSYS\" && set \"CHERE_INVOKING=1\" && set \"PATH=%m16M4%\\usr\\bin;%m14Findutils%\\usr\\bin;%m13Gawk%\\usr\\bin;%m12Diffutils%\\usr\\bin;%m10Grep%\\usr\\bin;%m9Make%\\usr\\bin;%m8Sed%\\usr\\bin;%seed%\\usr\\bin;C:\\Windows\\System32;C:\\Windows\" && %seed%\\usr\\bin\\bash.exe %tarSourceScriptPath%";
-}
+  };
+in
+m17Tar
 '@
 
 $expr = $exprTemplate.Replace('__SED_SRC_SHA__', $sedSrcSha)
