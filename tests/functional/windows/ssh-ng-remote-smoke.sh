@@ -5,8 +5,12 @@ host="${WIN_HOST:-${CYDO_WINDEV_IP:-192.168.121.208}}"
 user="${WIN_USER:-nixremote}"
 port="${WIN_PORT:-22}"
 remote_program="${WIN_REMOTE_PROGRAM:-nix-daemon-windows.exe}"
+win_system="${WIN_SYSTEM:-x86_64-windows}"
 
 store="ssh-ng://${user}@${host}:${port}?remote-program=${remote_program}"
+if [[ -n "${WIN_SSH_KEY:-}" ]]; then
+  store="${store}&ssh-key=${WIN_SSH_KEY}"
+fi
 
 echo "Using store: ${store}"
 
@@ -20,10 +24,10 @@ nix copy --to "${store}" "${local_path}"
 echo "==> Build a trivial Windows derivation on the remote store"
 expr="$(mktemp -t windows-ssh-ng-builder-smoke.XXXXXX.nix)"
 trap 'rm -f "${expr}"' EXIT
-cat >"${expr}" <<'EOF'
+cat >"${expr}" <<EOF
 derivation {
   name = "windows-builder-ssh-ng-smoke";
-  system = builtins.currentSystem;
+  system = "${win_system}";
   builder = "C:\\Windows\\System32\\cmd.exe";
   args = [ "/D" "/Q" "/C" "echo ssh-ng-smoke>%out%" ];
 }
@@ -34,5 +38,17 @@ nix build --eval-store auto --store "${store}" \
   --file "${expr}" \
   --no-link \
   --print-out-paths
+
+if [[ -n "${WIN_UNTRUSTED_USER:-}" ]]; then
+  untrusted_store="ssh-ng://${WIN_UNTRUSTED_USER}@${host}:${port}?remote-program=${remote_program}"
+  if [[ -n "${WIN_SSH_KEY:-}" ]]; then
+    untrusted_store="${untrusted_store}&ssh-key=${WIN_SSH_KEY}"
+  fi
+  echo "==> Verify trusted-only operation fails for untrusted endpoint"
+  if nix copy --to "${untrusted_store}" --no-check-sigs "${local_path}"; then
+    echo "expected --no-check-sigs copy to fail for untrusted endpoint" >&2
+    exit 1
+  fi
+fi
 
 echo "ssh-ng remote smoke completed."

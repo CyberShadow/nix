@@ -703,8 +703,7 @@ int main_nix_daemon_windows(int argc, char ** argv)
         } else if (*arg == "--force-untrusted") {
             experimentalFeatureSettings.require(Xp::DaemonTrustOverride);
             forcedTrust = NotTrusted;
-        }
-        else if (*arg == "--foreground")
+        } else if (*arg == "--foreground")
             foreground = true;
         else
             return false;

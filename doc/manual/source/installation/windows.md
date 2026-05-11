@@ -65,7 +65,7 @@ For remote builder scenarios, use a dedicated SSH account/key and `ForceCommand`
 Example wrapper command file (`C:\ProgramData\nix\ssh-force-command.cmd`):
 
 ```console
-@"C:\ProgramData\nix\bin\nix-daemon-windows.exe" --stdio --force-trusted --extra-experimental-features daemon-trust-override --extra-experimental-features windows-builder
+@"C:\ProgramData\nix\bin\nix-daemon-windows.exe" --stdio --extra-experimental-features daemon-trust-override --extra-experimental-features windows-builder --force-trusted
 ```
 
 Example `sshd_config` stanza:
@@ -95,7 +95,7 @@ $ nix copy --to "$store" "$out"
 $ cat > /tmp/windows-builder-smoke.nix <<'EOF'
 derivation {
   name = "windows-builder-ssh-ng-smoke";
-  system = builtins.currentSystem;
+  system = "x86_64-windows";
   builder = "C:\\Windows\\System32\\cmd.exe";
   args = [ "/D" "/Q" "/C" "echo ssh-ng-smoke>%out%" ];
 }
@@ -103,9 +103,12 @@ EOF
 $ nix build --eval-store auto --store "$store" \
     --extra-experimental-features windows-builder \
     --file /tmp/windows-builder-smoke.nix --no-link --print-out-paths
+$ untrusted_store="ssh-ng://nixremote-untrusted@<windows-host>?remote-program=nix-daemon-windows.exe"
+$ ! nix copy --to "$untrusted_store" --no-check-sigs "$out"
 ```
 
-If you do not want trusted access, switch `ForceCommand` to `--force-untrusted` and expect trusted-only operations to fail.
+In this setup, `nixremote-untrusted` should be configured with `--force-untrusted`.
+The final command should fail because `--no-check-sigs` is a trusted-only operation.
 
 ## Use the daemon from client shells
 
