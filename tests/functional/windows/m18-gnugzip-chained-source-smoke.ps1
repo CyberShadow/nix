@@ -146,24 +146,20 @@ function Get-BuildOutputPath {
       continue
     }
   }
-  if ($highConfidence.Count -gt 0) {
-    if ($PreferredNamePattern.Length -gt 0) {
-      foreach ($candidate in $highConfidence) {
-        if ($candidate -match [Regex]::Escape($PreferredNamePattern)) {
-          return $candidate
-        }
+  if ($PreferredNamePattern.Length -gt 0) {
+    $preferredEscaped = [Regex]::Escape($PreferredNamePattern)
+    $preferredStoreRegex = "(?i)(^|[/\\])[0-9a-z]{32}-$preferredEscaped$"
+    foreach ($candidate in @($highConfidence + $fallback)) {
+      if ($candidate -match $preferredStoreRegex) {
+        return $candidate
       }
     }
+    throw "Could not find preferred output path '$PreferredNamePattern' in nix-build output"
+  }
+  if ($highConfidence.Count -gt 0) {
     return $highConfidence[0]
   }
   if ($fallback.Count -gt 0) {
-    if ($PreferredNamePattern.Length -gt 0) {
-      foreach ($candidate in $fallback) {
-        if ($candidate -match [Regex]::Escape($PreferredNamePattern)) {
-          return $candidate
-        }
-      }
-    }
     return $fallback[0]
   }
   throw 'Could not find build output path in nix-build output'
