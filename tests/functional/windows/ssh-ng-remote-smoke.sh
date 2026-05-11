@@ -45,8 +45,17 @@ if [[ -n "${WIN_UNTRUSTED_USER:-}" ]]; then
     untrusted_store="${untrusted_store}&ssh-key=${WIN_SSH_KEY}"
   fi
   echo "==> Verify trusted-only operation fails for untrusted endpoint"
-  if nix copy --to "${untrusted_store}" --no-check-sigs "${local_path}"; then
-    echo "expected --no-check-sigs copy to fail for untrusted endpoint" >&2
+  set +e
+  verify_output="$(nix store verify --store "${untrusted_store}" --all --repair 2>&1)"
+  verify_status=$?
+  set -e
+  printf "%s\n" "${verify_output}"
+  if [[ ${verify_status} -eq 0 ]]; then
+    echo "expected repair verification to fail for untrusted endpoint" >&2
+    exit 1
+  fi
+  if ! grep -Eqi "not privileged to repair paths|trusted-users" <<<"${verify_output}"; then
+    echo "untrusted check failed for an unexpected reason" >&2
     exit 1
   fi
 fi

@@ -104,11 +104,11 @@ $ nix build --eval-store auto --store "$store" \
     --extra-experimental-features windows-builder \
     --file /tmp/windows-builder-smoke.nix --no-link --print-out-paths
 $ untrusted_store="ssh-ng://nixremote-untrusted@<windows-host>?remote-program=nix-daemon-windows.exe"
-$ ! nix copy --to "$untrusted_store" --no-check-sigs "$out"
+$ ! nix store verify --store "$untrusted_store" --all --repair
 ```
 
 In this setup, `nixremote-untrusted` should be configured with `--force-untrusted`.
-The final command should fail because `--no-check-sigs` is a trusted-only operation.
+The final command should fail with a trust-boundary error such as "not privileged to repair paths".
 
 ## Use the daemon from client shells
 

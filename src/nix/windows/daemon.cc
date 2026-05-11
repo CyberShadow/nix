@@ -675,6 +675,8 @@ int main_nix_daemon_windows(int argc, char ** argv)
     auto foreground = false;
     auto devMode = false;
     std::optional<TrustedFlag> forcedTrust = std::nullopt;
+    auto sawForceTrusted = false;
+    auto sawForceUntrusted = false;
 
     parseCmdLine(argc, argv, [&](Strings::iterator & arg, const Strings::iterator & end) {
         if (*arg == "--daemon")
@@ -700,9 +702,11 @@ int main_nix_daemon_windows(int argc, char ** argv)
         else if (*arg == "--force-trusted") {
             experimentalFeatureSettings.require(Xp::DaemonTrustOverride);
             forcedTrust = Trusted;
+            sawForceTrusted = true;
         } else if (*arg == "--force-untrusted") {
             experimentalFeatureSettings.require(Xp::DaemonTrustOverride);
             forcedTrust = NotTrusted;
+            sawForceUntrusted = true;
         } else if (*arg == "--foreground")
             foreground = true;
         else
@@ -725,6 +729,8 @@ int main_nix_daemon_windows(int argc, char ** argv)
         throw UsageError("--dev-mode is only valid with --install-service or --reset");
     if (foreground && !serviceMainRequested)
         throw UsageError("--foreground is only valid with --service-main");
+    if (sawForceTrusted && sawForceUntrusted)
+        throw UsageError("--force-trusted and --force-untrusted are mutually exclusive");
     if (forcedTrust && !stdioRequested)
         throw UsageError("--force-trusted and --force-untrusted are only valid with --stdio");
 
