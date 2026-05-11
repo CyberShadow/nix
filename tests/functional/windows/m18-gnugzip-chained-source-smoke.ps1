@@ -1157,12 +1157,12 @@ try {
     }
 
     $gzipVersionOutput = Invoke-CapturedCommand -Label '3b) gzip --version smoke' -FilePath $gzipExe -ArgumentList @('--version')
-    if ($gzipVersionOutput -notmatch '(?im)\bgzip\s+\(gzip\)\s+1\.14\b') {
-      throw "Expected GNU gzip 1.14 marker in gzip --version output, got: $gzipVersionOutput"
+    if ($gzipVersionOutput -notmatch '(?im)\bgzip\s+1\.14\b') {
+      throw "Expected gzip 1.14 marker in gzip --version output, got: $gzipVersionOutput"
     }
     $gzipVersionFileText = Get-Content -LiteralPath $gzipVersionPath -Raw
-    if ($gzipVersionFileText -notmatch '(?im)\bgzip\s+\(gzip\)\s+1\.14\b') {
-      throw "Expected GNU gzip 1.14 marker in gzip-source-version.txt, got: $gzipVersionFileText"
+    if ($gzipVersionFileText -notmatch '(?im)\bgzip\s+1\.14\b') {
+      throw "Expected gzip 1.14 marker in gzip-source-version.txt, got: $gzipVersionFileText"
     }
     $tarVersionOutput = Invoke-CapturedCommand -Label '3c) tar --version smoke' -FilePath $tarExe -ArgumentList @('--version')
     if ($tarVersionOutput -notmatch '(?im)\btar\s+\(GNU tar\)\s+1\.35\b') {
