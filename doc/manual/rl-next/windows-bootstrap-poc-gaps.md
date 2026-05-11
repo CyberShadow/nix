@@ -23,9 +23,13 @@ Known PoC gaps:
 - M18 unpacks `gzip-1.14.tar.xz` via source-built tar with `-J`; decompression is still provided by seed `xz`, so compressed-source unpack is not self-hosted yet.
 - M18 does not run upstream GNU gzip test suites as acceptance criteria; milestone acceptance remains targeted build plus focused smoke behavior.
 - M19 proves a source-built GNU coreutils 9.11 subset (`cat`, `echo`, `env`, `mkdir`, `printf`, `pwd`, `rm`, `sort`, `test`, `touch`, `tr`, `uname`) after source-built GNU gzip, but still does not attempt full coreutils package coverage.
+- M19 carries a local predecessor tar workaround that declares `utime` and `futimesat` after `config.h` using the seed-created `sys/utime.h` shim after `utime.h` is pruned from the seed. This is part of the same PoC-only seed header workaround class and should be removed once the seed boundary is made principled.
+- M19 also carries the same local `utime` declaration workaround for the gzip predecessor rebuild, because the M19 seed keeps `utime.h` pruned while providing only the `sys/utime.h` shim. This is PoC-only and should disappear with the seed header boundary fix.
+- M19 disables the coreutils Cygwin Win32 mount fallback in `lib/mountlist.c` because the PoC seed has no `windows.h`; this is another headerless PoC gap to revisit once Windows SDK/toolchain boundaries are defined.
+- M19 carries the same local `utime` declaration workaround for coreutils `lib/utimens.c`, because the M19 seed keeps `utime.h` pruned while providing only the `sys/utime.h` shim.
 - M19 unpacks `coreutils-9.11.tar.xz` through source-built tar `-xJ`; decompression remains seed `xz`-backed in this PoC chain and is recorded as a deliberate gap.
 - M19 records source URL/SHA provenance for coreutils but does not verify the upstream signature (`coreutils-9.11.tar.xz.sig`) inside the smoke flow yet; signature verification remains a deliberate PoC gap.
-- M19 does not run upstream GNU coreutils test suites as acceptance criteria; acceptance remains targeted subset build plus focused behavior smoke.
+- M19 does not run upstream GNU coreutils test suites as acceptance criteria; acceptance remains targeted subset build plus focused behavior smoke. The smoke intentionally prepares Automake generated headers with recursion disabled, then builds the selected `src/*.exe` targets rather than upstream `all`, because `all` currently enters `gnulib-tests` and hits test-only `windows.h` surface outside the M19 subset.
 - M14 findutils still uses seed-provided `sort` and broader coreutils for configure/smoke-time behavior.
 - `locate`/`updatedb` remain intentionally deferred in M14 because findutils defaults embed `localstatedir` state paths that are out of scope for this PoC milestone.
 - The toolchain is MSYS/Cygwin-style POSIX on Windows, not MSVC-native and not MinGW-native.
@@ -33,7 +37,7 @@ Known PoC gaps:
 - M16 additionally carries an inline MSYS linker workaround in `lib/execute.c` and `lib/spawn-pipe.c` that narrows `extended_environ` use away from `__MSYS__` (`M16 PoC: avoid extended_environ link gap on MSYS`) because m4 1.4.21's gnulib conditionals can reference `extended_environ` under `__CYGWIN__` while the `windows-path` object is not enabled for `host_os=msys`. This is PoC-only and tracked in smoke provenance.
 - GNU coreutils coverage is intentionally narrow. The current source smoke builds only the selected subset needed to prove progress, not the full package.
 - Upstream package test suites are not run as acceptance criteria. Each milestone uses a small behavior smoke instead. M16 builds targeted `lib` + `src/m4.exe` and M17 builds targeted `gnu` + `lib` + `src/tar.exe` rather than the full upstream test-program build surface.
-- Generated gnulib header ordering is handled explicitly in the coreutils smoke rather than through a general build framework.
+- Generated gnulib/Automake built-source ordering is handled explicitly in the coreutils smoke rather than through a general build framework.
 - Broad Windows API header exposure is avoided because current attempts have hit Windows store/build registration failures.
 - The bootstrap path does not yet provide a nixpkgs-style `stdenv`, setup hooks, dependency propagation, or package composition model.
 - VC Build Tools and MSVC/native-toolchain bootstrapping progress remain out of scope for these milestones.

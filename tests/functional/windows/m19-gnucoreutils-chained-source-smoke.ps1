@@ -583,6 +583,17 @@ if ! grep -q '$(LIBINTL) $(LIBICONV)' "$top/src/src/Makefile.in"; then
   echo "M18 tar LDADD patch failed: expected LIBINTL/LIBICONV in src/Makefile.in"
   exit 1
 fi
+if ! grep -q "M19 tar predecessor PoC: declare utime/futimesat after config.h with seed utime.h prune" "$top/src/gnu/utimens.c"; then
+  sed -i '/^#include <config\.h>/a\
+#include <sys/time.h> /* M19 tar predecessor PoC: declare utime/futimesat after config.h with seed utime.h prune */\
+#include <sys/utime.h> /* M19 tar predecessor PoC: declare utime/futimesat after config.h with seed utime.h prune */\
+extern int utime (const char *, const struct utimbuf *); /* M19 tar predecessor PoC: declare utime/futimesat after config.h with seed utime.h prune */\
+extern int futimesat (int, const char *, const struct timeval [2]); /* M19 tar predecessor PoC: declare utime/futimesat after config.h with seed utime.h prune */' "$top/src/gnu/utimens.c"
+fi
+if ! grep -q "M19 tar predecessor PoC: declare utime/futimesat after config.h with seed utime.h prune" "$top/src/gnu/utimens.c"; then
+  echo "M19 tar predecessor utime patch failed: marker missing"
+  exit 1
+fi
 cd "$top/build"
 gcc -dM -E - < /dev/null > "$top/build/tar-predefined-macros.txt"
 has_win32=no
@@ -653,6 +664,7 @@ m16m4_store_path="$(printf '%s\n' "$m16m4_u" | sed -E -e 's#^/(cygdrive/)?[cC]/P
   echo tar-build-scope=targeted-gnu-lib-src-tar-only
   echo tar-localcharset-patch="M18 headerless PoC: disable Cygwin Win32 locale fallback"
   echo tar-textmount-patch=msys2-tar-1.33-textmount.inline-partial-seed-safe
+  echo tar-utime-patch="M19 tar predecessor PoC: declare utime/futimesat after config.h with seed utime.h prune"
   echo tar-paxnames-patch=not-applied
   echo tar-ldadd-fix=src-makefile-in-libintl-libiconv
   echo bootstrap-unpack-tar=/usr/bin/tar
@@ -794,6 +806,15 @@ fi
 seed_unpack_tar_version="$(/usr/bin/tar --version | head -1)"
 selected_unpack_tar_version="$selected_tar_version"
 "$selected_tar" -xJf "$gzip_src_u" -C "$top/src" --strip-components=1
+if ! grep -q "M19 gzip predecessor PoC: declare utime after config.h with seed utime.h prune" "$top/src/lib/utimens.c"; then
+  sed -i '/^#include <config\.h>/a\
+#include <sys/utime.h> /* M19 gzip predecessor PoC: declare utime after config.h with seed utime.h prune */\
+extern int utime (const char *, const struct utimbuf *); /* M19 gzip predecessor PoC: declare utime after config.h with seed utime.h prune */' "$top/src/lib/utimens.c"
+fi
+if ! grep -q "M19 gzip predecessor PoC: declare utime after config.h with seed utime.h prune" "$top/src/lib/utimens.c"; then
+  echo "M19 gzip predecessor utime patch failed: marker missing"
+  exit 1
+fi
 cd "$top/build"
 export CONFIG_SHELL=/usr/bin/sh
 export SHELL=/usr/bin/sh
@@ -863,12 +884,14 @@ m17tar_store_path="$(printf '%s\n' "$m17tar_u" | sed -E -e 's#^/(cygdrive/)?[cC]
   echo source-unpack-tar="$selected_tar"
   echo source-unpack-tar-version="$selected_unpack_tar_version"
   echo bootstrap-unpack-decompressor=seed-xz-via-tar-J
+  echo gzip-utime-patch="M19 gzip predecessor PoC: declare utime after config.h with seed utime.h prune"
   echo predecessor-m16-localcharset-patch="M18 m16 predecessor headerless PoC: disable Cygwin Win32 locale fallback"
   echo predecessor-m16-localename-patch="M18 m16 predecessor headerless PoC: strip Cygwin WinNLS branch"
   echo predecessor-m16-execute-patch="M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS"
   echo predecessor-m16-spawn-pipe-patch="M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS"
   echo predecessor-m17-localcharset-patch="M18 headerless PoC: disable Cygwin Win32 locale fallback"
   echo predecessor-m17-textbinary-patch=msys2-tar-1.33-textmount.inline-partial-seed-safe
+  echo predecessor-m17-utime-patch="M19 tar predecessor PoC: declare utime/futimesat after config.h with seed utime.h prune"
   echo predecessor-m17-ldadd-fix=src-makefile-in-libintl-libiconv
   echo m8sed-store-path="$m8sed_store_path"
   echo m9make-store-path="$m9make_store_path"
@@ -1033,6 +1056,17 @@ if ! grep -q "M19 headerless PoC: disable Cygwin Win32 locale fallback" "$top/sr
   echo "M19 coreutils localcharset patch failed: marker missing"
   exit 1
 fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/mountlist.c"; then
+  sed -i -E "s/^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__/#if 0 \\/\\* M19 headerless PoC: disable Cygwin Win32 mount fallback *\\//g" "$top/src/lib/mountlist.c"
+fi
+if grep -Eq "^[[:space:]]*#[[:space:]]*ifdef[[:space:]]+__CYGWIN__" "$top/src/lib/mountlist.c"; then
+  echo "M19 coreutils mountlist patch failed: __CYGWIN__ guard still present"
+  exit 1
+fi
+if ! grep -q "M19 headerless PoC: disable Cygwin Win32 mount fallback" "$top/src/lib/mountlist.c"; then
+  echo "M19 coreutils mountlist patch failed: marker missing"
+  exit 1
+fi
 if grep -q "defined WINDOWS_NATIVE || defined __CYGWIN__" "$top/src/lib/localename-unsafe.c"; then
   sed -i "s/defined WINDOWS_NATIVE || defined __CYGWIN__/defined WINDOWS_NATIVE \\/\\* M19 headerless PoC: strip Cygwin WinNLS branch *\\//g" "$top/src/lib/localename-unsafe.c"
 fi
@@ -1067,6 +1101,15 @@ if ! grep -q "M19 headerless PoC: pthread errno fallback" "$top/src/lib/pthread-
   echo "M19 coreutils pthread-mutex patch failed: marker missing"
   exit 1
 fi
+if ! grep -q "M19 coreutils PoC: declare utime after config.h with seed utime.h prune" "$top/src/lib/utimens.c"; then
+  sed -i '/^#include <config.h>/a\
+#include <sys/utime.h> /* M19 coreutils PoC: declare utime after config.h with seed utime.h prune */\
+extern int utime (const char *, const struct utimbuf *); /* M19 coreutils PoC: declare utime after config.h with seed utime.h prune */' "$top/src/lib/utimens.c"
+fi
+if ! grep -q "M19 coreutils PoC: declare utime after config.h with seed utime.h prune" "$top/src/lib/utimens.c"; then
+  echo "M19 coreutils utimens patch failed: marker missing"
+  exit 1
+fi
 cd "$top/build"
 export CONFIG_SHELL=/usr/bin/sh
 export SHELL=/usr/bin/sh
@@ -1083,15 +1126,14 @@ fi
 build_jobs="$(test -n "$NIX_BUILD_CORES" && echo "$NIX_BUILD_CORES" || echo 2)"
 coreutils_targets="cat echo env mkdir printf pwd rm sort test touch tr uname"
 coreutils_targets_exe="cat.exe echo.exe env.exe mkdir.exe printf.exe pwd.exe rm.exe sort.exe test.exe touch.exe tr.exe uname.exe"
-coreutils_build_scope=
-if "$selected_make" V=1 -j"$build_jobs" -C lib all && "$selected_make" V=1 -j"$build_jobs" -C src $coreutils_targets_exe; then
-  coreutils_build_scope=targeted-lib-and-src-subset
-elif "$selected_make" V=1 -j"$build_jobs" -C src $coreutils_targets_exe; then
-  coreutils_build_scope=targeted-src-subset
-elif "$selected_make" V=1 -j"$build_jobs" $coreutils_targets_exe; then
-  coreutils_build_scope=root-subset
-elif "$selected_make" V=1 -j"$build_jobs"; then
-  coreutils_build_scope=full-default
+coreutils_targets_make="src/cat.exe src/echo.exe src/env.exe src/mkdir.exe src/printf.exe src/pwd.exe src/rm.exe src/sort.exe src/test.exe src/touch.exe src/tr.exe src/uname.exe"
+coreutils_built_sources_prep=make-all-with-recursion-disabled
+if ! "$selected_make" V=1 -j"$build_jobs" MAKE=: all; then
+  echo "M19 GNU coreutils built-source preparation failed"
+  exit 1
+fi
+if "$selected_make" V=1 -j"$build_jobs" $coreutils_targets_make; then
+  coreutils_build_scope=targeted-root-src-subset
 else
   echo "M19 GNU coreutils build failed"
   exit 1
@@ -1141,6 +1183,7 @@ coreutils_targets_csv="src/cat.exe,src/echo.exe,src/env.exe,src/mkdir.exe,src/pr
   echo coreutils-configure-flags="$configure_flags"
   echo coreutils-cflags="$CFLAGS"
   echo coreutils-cache-variables=ac_cv_header_windows_h=no,gl_cv_header_windows_h=no
+  echo coreutils-built-sources-prep="$coreutils_built_sources_prep"
   echo coreutils-build-targets="$coreutils_targets_csv"
   echo coreutils-build-scope="$coreutils_build_scope"
   echo bootstrap-unpack-tar=/usr/bin/tar
@@ -1154,12 +1197,16 @@ coreutils_targets_csv="src/cat.exe,src/echo.exe,src/env.exe,src/mkdir.exe,src/pr
   echo predecessor-m16-spawn-pipe-patch="M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS"
   echo predecessor-m17-localcharset-patch="M18 headerless PoC: disable Cygwin Win32 locale fallback"
   echo predecessor-m17-textbinary-patch=msys2-tar-1.33-textmount.inline-partial-seed-safe
+  echo predecessor-m17-utime-patch="M19 tar predecessor PoC: declare utime/futimesat after config.h with seed utime.h prune"
   echo predecessor-m17-ldadd-fix=src-makefile-in-libintl-libiconv
   echo predecessor-m18-seed-xz-gap=seed-xz-via-tar-J
+  echo predecessor-m18-utime-patch="M19 gzip predecessor PoC: declare utime after config.h with seed utime.h prune"
   echo coreutils-localcharset-patch="M19 headerless PoC: disable Cygwin Win32 locale fallback"
+  echo coreutils-mountlist-patch="M19 headerless PoC: disable Cygwin Win32 mount fallback"
   echo coreutils-localename-patch="M19 headerless PoC: strip Cygwin WinNLS branch"
   echo coreutils-mbbuf-patch="M19 headerless PoC: memmove declaration"
   echo coreutils-pthread-patch="M19 headerless PoC: pthread errno fallback"
+  echo coreutils-utime-patch="M19 coreutils PoC: declare utime after config.h with seed utime.h prune"
   echo m8sed-store-path="$m8sed_store_path"
   echo m9make-store-path="$m9make_store_path"
   echo m10grep-store-path="$m10grep_store_path"
@@ -1632,10 +1679,13 @@ try {
     if ($provenanceText -notmatch '(?im)^coreutils-cache-variables=ac_cv_header_windows_h=no,gl_cv_header_windows_h=no$') {
       throw "Expected coreutils cache-variable marker in provenance output, got: $provenanceText"
     }
+    if ($provenanceText -notmatch '(?im)^coreutils-built-sources-prep=make-all-with-recursion-disabled$') {
+      throw "Expected coreutils built-source preparation marker in provenance output, got: $provenanceText"
+    }
     if ($provenanceText -notmatch '(?im)^coreutils-build-targets=.*src/sort\.exe' -or $provenanceText -notmatch '(?im)^coreutils-build-targets=.*src/test\.exe' -or $provenanceText -notmatch '(?im)^coreutils-build-targets=.*src/uname\.exe') {
       throw "Expected coreutils subset target markers in provenance output, got: $provenanceText"
     }
-    if ($provenanceText -notmatch '(?im)^coreutils-build-scope=') {
+    if ($provenanceText -notmatch '(?im)^coreutils-build-scope=targeted-root-src-subset$') {
       throw "Expected coreutils build scope marker in provenance output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^bootstrap-unpack-tar=/usr/bin/tar$' -or $provenanceText -notmatch '(?im)^bootstrap-unpack-tar-version=' -or $provenanceText -notmatch '(?im)^source-unpack-tar=' -or $provenanceText -notmatch '(?im)^source-unpack-tar-version=' -or $provenanceText -notmatch '(?im)^bootstrap-unpack-decompressor=seed-xz-via-tar-J$') {
@@ -1650,10 +1700,10 @@ try {
     if ($provenanceText -notmatch '(?im)^seed-pruned-headers=utime\.h,threads\.h,sysexits\.h$' -or $provenanceText -notmatch '(?im)^seed-shim-header=sys/utime\.h$') {
       throw "Expected seed pruned-header and shim markers in provenance output, got: $provenanceText"
     }
-    if ($provenanceText -notmatch '(?im)^predecessor-m16-localcharset-patch=M18 m16 predecessor headerless PoC: disable Cygwin Win32 locale fallback$' -or $provenanceText -notmatch '(?im)^predecessor-m16-localename-patch=M18 m16 predecessor headerless PoC: strip Cygwin WinNLS branch$' -or $provenanceText -notmatch '(?im)^predecessor-m16-execute-patch=M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS$' -or $provenanceText -notmatch '(?im)^predecessor-m16-spawn-pipe-patch=M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS$' -or $provenanceText -notmatch '(?im)^predecessor-m17-localcharset-patch=M18 headerless PoC: disable Cygwin Win32 locale fallback$' -or $provenanceText -notmatch '(?im)^predecessor-m17-textbinary-patch=msys2-tar-1\.33-textmount\.inline-partial-seed-safe$' -or $provenanceText -notmatch '(?im)^predecessor-m17-ldadd-fix=src-makefile-in-libintl-libiconv$' -or $provenanceText -notmatch '(?im)^predecessor-m18-seed-xz-gap=seed-xz-via-tar-J$') {
+    if ($provenanceText -notmatch '(?im)^predecessor-m16-localcharset-patch=M18 m16 predecessor headerless PoC: disable Cygwin Win32 locale fallback$' -or $provenanceText -notmatch '(?im)^predecessor-m16-localename-patch=M18 m16 predecessor headerless PoC: strip Cygwin WinNLS branch$' -or $provenanceText -notmatch '(?im)^predecessor-m16-execute-patch=M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS$' -or $provenanceText -notmatch '(?im)^predecessor-m16-spawn-pipe-patch=M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS$' -or $provenanceText -notmatch '(?im)^predecessor-m17-localcharset-patch=M18 headerless PoC: disable Cygwin Win32 locale fallback$' -or $provenanceText -notmatch '(?im)^predecessor-m17-textbinary-patch=msys2-tar-1\.33-textmount\.inline-partial-seed-safe$' -or $provenanceText -notmatch '(?im)^predecessor-m17-utime-patch=M19 tar predecessor PoC: declare utime/futimesat after config\.h with seed utime\.h prune$' -or $provenanceText -notmatch '(?im)^predecessor-m17-ldadd-fix=src-makefile-in-libintl-libiconv$' -or $provenanceText -notmatch '(?im)^predecessor-m18-seed-xz-gap=seed-xz-via-tar-J$' -or $provenanceText -notmatch '(?im)^predecessor-m18-utime-patch=M19 gzip predecessor PoC: declare utime after config\.h with seed utime\.h prune$') {
       throw "Expected inline patch marker provenance in output, got: $provenanceText"
     }
-    if ($provenanceText -notmatch '(?im)^coreutils-localcharset-patch=M19 headerless PoC: disable Cygwin Win32 locale fallback$' -or $provenanceText -notmatch '(?im)^coreutils-localename-patch=M19 headerless PoC: strip Cygwin WinNLS branch$' -or $provenanceText -notmatch '(?im)^coreutils-mbbuf-patch=M19 headerless PoC: memmove declaration$' -or $provenanceText -notmatch '(?im)^coreutils-pthread-patch=M19 headerless PoC: pthread errno fallback$') {
+    if ($provenanceText -notmatch '(?im)^coreutils-localcharset-patch=M19 headerless PoC: disable Cygwin Win32 locale fallback$' -or $provenanceText -notmatch '(?im)^coreutils-mountlist-patch=M19 headerless PoC: disable Cygwin Win32 mount fallback$' -or $provenanceText -notmatch '(?im)^coreutils-localename-patch=M19 headerless PoC: strip Cygwin WinNLS branch$' -or $provenanceText -notmatch '(?im)^coreutils-mbbuf-patch=M19 headerless PoC: memmove declaration$' -or $provenanceText -notmatch '(?im)^coreutils-pthread-patch=M19 headerless PoC: pthread errno fallback$' -or $provenanceText -notmatch '(?im)^coreutils-utime-patch=M19 coreutils PoC: declare utime after config\.h with seed utime\.h prune$') {
       throw "Expected coreutils patch markers in provenance output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^m8sed-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m9make-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m10grep-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m12diffutils-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m13gawk-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m14findutils-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m16m4-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m17tar-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m18gzip-store-path=/nix/store/') {
