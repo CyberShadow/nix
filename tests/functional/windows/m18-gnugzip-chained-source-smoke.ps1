@@ -785,6 +785,7 @@ export CONFIG_SHELL=/usr/bin/sh
 export SHELL=/usr/bin/sh
 export CC=gcc
 export CFLAGS='-std=gnu17 -g -O2'
+export gl_cv_clean_version_stddef=yes
 configure_flags="--build=x86_64-pc-msys --host=x86_64-pc-msys --prefix=/usr --disable-nls --without-libintl-prefix --without-libiconv-prefix --disable-dependency-tracking --enable-cross-guesses=conservative"
 if ! "$top/src/configure" $configure_flags; then
   echo 'M18 GNU gzip configure failed; config.log follows'
@@ -841,6 +842,7 @@ m17tar_store_path="$(printf '%s\n' "$m17tar_u" | sed -E -e 's#^/(cygdrive/)?[cC]
   echo gzip-source-version="__GZIP_SOURCE_VERSION__"
   echo gzip-configure-flags="$configure_flags"
   echo gzip-cflags="$CFLAGS"
+  echo gzip-cache-variables=gl_cv_clean_version_stddef=yes
   echo gzip-build-scope="$gzip_build_scope"
   echo bootstrap-unpack-tar=/usr/bin/tar
   echo bootstrap-unpack-tar-version="$seed_unpack_tar_version"
@@ -1286,6 +1288,9 @@ line 2 with spaces') {
     }
     if ($provenanceText -notmatch '(?im)^gzip-cflags=-std=gnu17 -g -O2$') {
       throw "Expected gzip CFLAGS marker in provenance output, got: $provenanceText"
+    }
+    if ($provenanceText -notmatch '(?im)^gzip-cache-variables=gl_cv_clean_version_stddef=yes$') {
+      throw "Expected gzip cache-variable marker in provenance output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^gzip-build-scope=') {
       throw "Expected gzip build scope marker in provenance output, got: $provenanceText"
