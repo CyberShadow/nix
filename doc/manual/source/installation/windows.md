@@ -2,7 +2,7 @@
 
 Native Windows derivation builds are available as a proof-of-concept (PoC) behind the experimental feature `windows-builder`.
 
-This deployment shape is service-only:
+This deployment shape keeps local daemon access service-based:
 
 - `nix-daemon-windows.exe` runs as a Windows service.
 - No scheduled-task shim or alternative deployment mechanism is supported.
@@ -47,6 +47,65 @@ PS> nix-daemon-windows.exe --service-main --foreground
 ```
 
 This uses the same named-pipe endpoint as the service (`\\.\pipe\nix-daemon`).
+
+## Expose the daemon over `ssh-ng://` (experimental)
+
+For remote access from Linux over the Nix worker protocol, `nix-daemon-windows.exe` supports stdio mode:
+
+```console
+PS> nix-daemon-windows.exe --stdio
+```
+
+Trust in stdio mode is explicit:
+
+- Default stdio mode is untrusted (safe default).
+- `--force-trusted` and `--force-untrusted` are available with `daemon-trust-override`.
+
+For remote builder scenarios, use a dedicated SSH account/key and `ForceCommand` with explicit trust mode.
+Example wrapper command file (`C:\ProgramData\nix\ssh-force-command.cmd`):
+
+```console
+@"C:\ProgramData\nix\bin\nix-daemon-windows.exe" --stdio --force-trusted --extra-experimental-features daemon-trust-override --extra-experimental-features windows-builder
+```
+
+Example `sshd_config` stanza:
+
+```console
+Match User nixremote
+    PasswordAuthentication no
+    PubkeyAuthentication yes
+    AllowTcpForwarding no
+    X11Forwarding no
+    PermitTTY no
+    ForceCommand C:\ProgramData\nix\ssh-force-command.cmd
+```
+
+From Linux, example store URL:
+
+```console
+$ store="ssh-ng://nixremote@<windows-host>?remote-program=nix-daemon-windows.exe"
+```
+
+Smoke sequence:
+
+```console
+$ nix store info --store "$store"
+$ out="$(nix build --no-link --print-out-paths --expr 'builtins.toFile "windows-ssh-ng-smoke" "hello\n"')"
+$ nix copy --to "$store" "$out"
+$ cat > /tmp/windows-builder-smoke.nix <<'EOF'
+derivation {
+  name = "windows-builder-ssh-ng-smoke";
+  system = builtins.currentSystem;
+  builder = "C:\\Windows\\System32\\cmd.exe";
+  args = [ "/D" "/Q" "/C" "echo ssh-ng-smoke>%out%" ];
+}
+EOF
+$ nix build --eval-store auto --store "$store" \
+    --extra-experimental-features windows-builder \
+    --file /tmp/windows-builder-smoke.nix --no-link --print-out-paths
+```
+
+If you do not want trusted access, switch `ForceCommand` to `--force-untrusted` and expect trusted-only operations to fail.
 
 ## Use the daemon from client shells
 
