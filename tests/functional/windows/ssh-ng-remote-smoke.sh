@@ -45,8 +45,13 @@ cat >"${expr}" <<EOF
 derivation {
   name = "windows-builder-ssh-ng-smoke";
   system = "${win_system}";
-  builder = "C:\\Windows\\System32\\cmd.exe";
-  args = [ "/D" "/Q" "/C" "echo ssh-ng-smoke>%out%" ];
+  SystemRoot = "C:\\\\Windows";
+  windir = "C:\\\\Windows";
+  ComSpec = "C:\\\\Windows\\\\System32\\\\cmd.exe";
+  PATH = "C:\\\\Windows\\\\System32;C:\\\\Windows";
+  PATHEXT = ".COM;.EXE;.BAT;.CMD";
+  builder = "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+  args = [ "-NoProfile" "-NonInteractive" "-Command" "Set-Content -LiteralPath \$env:out -Value ssh-ng-smoke -Encoding ASCII" ];
 }
 EOF
 

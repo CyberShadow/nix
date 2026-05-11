@@ -61,7 +61,9 @@ Trust in stdio mode is explicit:
 - Default stdio mode is untrusted (safe default).
 - `--force-trusted` and `--force-untrusted` are available with `daemon-trust-override`.
 
-For remote builder scenarios, use a dedicated SSH account/key and `ForceCommand` with explicit trust mode.
+For remote builder scenarios, use dedicated SSH accounts/keys and `ForceCommand` with explicit trust mode.
+In the current PoC, the trusted builder endpoint account (for example `nixremote` with `--force-trusted`) must have local privileged rights so it can create/manage the `nix-builder` account and related sandbox state.
+Keep the untrusted endpoint account (for example `nixremote-untrusted` with `--force-untrusted`) non-privileged.
 Example wrapper command file (`C:\ProgramData\nix\ssh-force-command.cmd`):
 
 ```console
@@ -100,8 +102,13 @@ $ cat > /tmp/windows-builder-smoke.nix <<'EOF'
 derivation {
   name = "windows-builder-ssh-ng-smoke";
   system = "x86_64-windows";
-  builder = "C:\\Windows\\System32\\cmd.exe";
-  args = [ "/D" "/Q" "/C" "echo ssh-ng-smoke>%out%" ];
+  SystemRoot = "C:\\Windows";
+  windir = "C:\\Windows";
+  ComSpec = "C:\\Windows\\System32\\cmd.exe";
+  PATH = "C:\\Windows\\System32;C:\\Windows";
+  PATHEXT = ".COM;.EXE;.BAT;.CMD";
+  builder = "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+  args = [ "-NoProfile" "-NonInteractive" "-Command" "Set-Content -LiteralPath $env:out -Value ssh-ng-smoke -Encoding ASCII" ];
 }
 EOF
 $ nix build --eval-store auto --store "$store" \
