@@ -112,7 +112,10 @@ function Assert-ServiceInstalled {
 }
 
 function Get-BuildOutputPath {
-  param([Parameter(Mandatory = $true)][string]$OutputText)
+  param(
+    [Parameter(Mandatory = $true)][string]$OutputText,
+    [string]$PreferredNamePattern = ''
+  )
 
   $lines = ($OutputText -split "`r?`n") | Where-Object { $_.Trim().Length -gt 0 }
   $reversed = @($lines)
@@ -144,9 +147,23 @@ function Get-BuildOutputPath {
     }
   }
   if ($highConfidence.Count -gt 0) {
+    if ($PreferredNamePattern.Length -gt 0) {
+      foreach ($candidate in $highConfidence) {
+        if ($candidate -match [Regex]::Escape($PreferredNamePattern)) {
+          return $candidate
+        }
+      }
+    }
     return $highConfidence[0]
   }
   if ($fallback.Count -gt 0) {
+    if ($PreferredNamePattern.Length -gt 0) {
+      foreach ($candidate in $fallback) {
+        if ($candidate -match [Regex]::Escape($PreferredNamePattern)) {
+          return $candidate
+        }
+      }
+    }
     return $fallback[0]
   }
   throw 'Could not find build output path in nix-build output'
@@ -283,6 +300,8 @@ $seedFinalizationSteps = @(
   'if exist "%out%\usr\include\utime.h" (echo M18 seed failed to prune problematic header utime.h & exit /b 1)',
   'if exist "%out%\usr\include\threads.h" del /q /f "%out%\usr\include\threads.h"',
   'if exist "%out%\usr\include\threads.h" (echo M18 seed failed to prune problematic header threads.h & exit /b 1)',
+  'if exist "%out%\usr\include\sysexits.h" del /q /f "%out%\usr\include\sysexits.h"',
+  'if exist "%out%\usr\include\sysexits.h" (echo M18 seed failed to prune problematic header sysexits.h & exit /b 1)',
   'set "m18SeedAttrProbe=%out%\tmp\m18-seed-attr-probe.txt"',
   'echo ok> "%m18SeedAttrProbe%"',
   'if not exist "%m18SeedAttrProbe%" (echo M18 seed failed to create writable probe under %out% & exit /b 1)',
@@ -832,6 +851,13 @@ m17tar_store_path="$(printf '%s\n' "$m17tar_u" | sed -E -e 's#^/(cygdrive/)?[cC]
   echo source-unpack-tar="$selected_tar"
   echo source-unpack-tar-version="$selected_unpack_tar_version"
   echo bootstrap-unpack-decompressor=seed-xz-via-tar-J
+  echo predecessor-m16-localcharset-patch="M18 m16 predecessor headerless PoC: disable Cygwin Win32 locale fallback"
+  echo predecessor-m16-localename-patch="M18 m16 predecessor headerless PoC: strip Cygwin WinNLS branch"
+  echo predecessor-m16-execute-patch="M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS"
+  echo predecessor-m16-spawn-pipe-patch="M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS"
+  echo predecessor-m17-localcharset-patch="M18 headerless PoC: disable Cygwin Win32 locale fallback"
+  echo predecessor-m17-textbinary-patch=msys2-tar-1.33-textmount.inline-partial-seed-safe
+  echo predecessor-m17-ldadd-fix=src-makefile-in-libintl-libiconv
   echo m8sed-store-path="$m8sed_store_path"
   echo m9make-store-path="$m9make_store_path"
   echo m10grep-store-path="$m10grep_store_path"
@@ -869,6 +895,7 @@ m17tar_store_path="$(printf '%s\n' "$m17tar_u" | sed -E -e 's#^/(cygdrive/)?[cC]
   echo runtime-dll-msys-intl-8="$copied_intl_dll"
   echo seed-gzip-package=present
   echo seed-xz-package=used-for-tar-j-unpack
+  echo seed-pruned-headers=utime.h,threads.h,sysexits.h
 } > "$out_u/build-provenance.txt"
 chmod -R u+w "$top" || true
 '@
@@ -1097,7 +1124,7 @@ try {
       $exprPath
     )
 
-    $logicalPath = Get-BuildOutputPath -OutputText $buildOutput
+    $logicalPath = Get-BuildOutputPath -OutputText $buildOutput -PreferredNamePattern 'm18-gnugzip-chained-source-smoke'
     if ($logicalPath -notlike '/nix/store/*') {
       throw "Expected logical /nix/store path for smoke output, got: $logicalPath"
     }
@@ -1275,6 +1302,12 @@ line 2 with spaces') {
     }
     if ($provenanceText -notmatch '(?im)^seed-gzip-package=present$' -or $provenanceText -notmatch '(?im)^seed-xz-package=used-for-tar-j-unpack$') {
       throw "Expected seed gzip/xz status markers in provenance output, got: $provenanceText"
+    }
+    if ($provenanceText -notmatch '(?im)^seed-pruned-headers=utime\.h,threads\.h,sysexits\.h$') {
+      throw "Expected seed pruned-header marker in provenance output, got: $provenanceText"
+    }
+    if ($provenanceText -notmatch '(?im)^predecessor-m16-localcharset-patch=M18 m16 predecessor headerless PoC: disable Cygwin Win32 locale fallback$' -or $provenanceText -notmatch '(?im)^predecessor-m16-localename-patch=M18 m16 predecessor headerless PoC: strip Cygwin WinNLS branch$' -or $provenanceText -notmatch '(?im)^predecessor-m16-execute-patch=M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS$' -or $provenanceText -notmatch '(?im)^predecessor-m16-spawn-pipe-patch=M18 m16 predecessor PoC: avoid extended_environ link gap on MSYS$' -or $provenanceText -notmatch '(?im)^predecessor-m17-localcharset-patch=M18 headerless PoC: disable Cygwin Win32 locale fallback$' -or $provenanceText -notmatch '(?im)^predecessor-m17-textbinary-patch=msys2-tar-1\.33-textmount\.inline-partial-seed-safe$' -or $provenanceText -notmatch '(?im)^predecessor-m17-ldadd-fix=src-makefile-in-libintl-libiconv$') {
+      throw "Expected inline patch marker provenance in output, got: $provenanceText"
     }
     if ($provenanceText -notmatch '(?im)^m8sed-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m9make-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m10grep-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m12diffutils-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m13gawk-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m14findutils-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m16m4-store-path=/nix/store/' -or $provenanceText -notmatch '(?im)^m17tar-store-path=/nix/store/') {
       throw "Expected predecessor store-path markers through m17 tar in provenance output, got: $provenanceText"
