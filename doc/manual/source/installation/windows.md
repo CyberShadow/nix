@@ -92,6 +92,10 @@ Smoke sequence:
 $ nix store info --store "$store"
 $ out="$(nix build --no-link --print-out-paths --expr 'builtins.toFile "windows-ssh-ng-smoke" "hello\n"')"
 $ nix copy --to "$store" "$out"
+$ sys="$(nix eval --impure --raw --expr builtins.currentSystem)"
+$ trusted_unsigned_name="windows-ssh-ng-trusted-unsigned-smoke-$RANDOM-$RANDOM"
+$ trusted_unsigned="$(nix build --no-link --print-out-paths --expr "derivation { name = \"$trusted_unsigned_name\"; system = \"$sys\"; builder = \"/bin/sh\"; args = [ \"-c\" \"echo hello trusted unsigned > \\$out\" ]; }")"
+$ nix copy --to "$store" --no-check-sigs "$trusted_unsigned"
 $ cat > /tmp/windows-builder-smoke.nix <<'EOF'
 derivation {
   name = "windows-builder-ssh-ng-smoke";
@@ -104,11 +108,14 @@ $ nix build --eval-store auto --store "$store" \
     --extra-experimental-features windows-builder \
     --file /tmp/windows-builder-smoke.nix --no-link --print-out-paths
 $ untrusted_store="ssh-ng://nixremote-untrusted@<windows-host>?remote-program=nix-daemon-windows.exe"
-$ ! nix store verify --store "$untrusted_store" --all --repair
+$ nix store info --store "$untrusted_store"
+$ untrusted_unsigned_name="windows-ssh-ng-untrusted-smoke-$RANDOM-$RANDOM"
+$ untrusted_unsigned="$(nix build --no-link --print-out-paths --expr "derivation { name = \"$untrusted_unsigned_name\"; system = \"$sys\"; builder = \"/bin/sh\"; args = [ \"-c\" \"echo hello untrusted unsigned > \\$out\" ]; }")"
+$ ! nix copy --to "$untrusted_store" --no-check-sigs "$untrusted_unsigned"
 ```
 
 In this setup, `nixremote-untrusted` should be configured with `--force-untrusted`.
-The final command should fail with a trust-boundary error such as "not privileged to repair paths".
+The final command should fail with a trust-boundary signature error such as "lacks a signature by a trusted key".
 
 ## Use the daemon from client shells
 

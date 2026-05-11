@@ -14,12 +14,29 @@ fi
 
 echo "Using store: ${store}"
 
-echo "==> Query remote store info"
-nix store info --store "${store}"
+echo "==> Query trusted remote store info"
+trusted_info="$(nix store info --store "${store}" 2>&1)"
+printf "%s\n" "${trusted_info}"
+if ! grep -Eq 'Trusted:[[:space:]]*1' <<<"${trusted_info}"; then
+  echo "trusted endpoint did not report Trusted: 1" >&2
+  exit 1
+fi
 
 echo "==> Build local path and copy to remote store"
 local_path="$(nix build --no-link --print-out-paths --expr 'builtins.toFile "windows-ssh-ng-smoke" "hello from linux\n"')"
 nix copy --to "${store}" "${local_path}"
+
+echo "==> Build unsigned input-addressed path for trusted signature bypass smoke"
+local_system="$(nix eval --impure --raw --expr builtins.currentSystem)"
+trusted_unsigned_name="windows-ssh-ng-trusted-unsigned-smoke-${RANDOM}-${RANDOM}"
+trusted_unsigned_path="$(nix build --no-link --print-out-paths --expr "derivation { name = \"${trusted_unsigned_name}\"; system = \"${local_system}\"; builder = \"/bin/sh\"; args = [ \"-c\" \"echo hello from trusted unsigned check > \\\$out\" ]; }")"
+
+echo "==> Verify trusted endpoint accepts unsigned input-addressed copy with --no-check-sigs"
+nix copy --to "${store}" --no-check-sigs "${trusted_unsigned_path}"
+
+echo "==> Build unsigned input-addressed path for untrusted signature smoke"
+untrusted_unsigned_name="windows-ssh-ng-untrusted-smoke-${RANDOM}-${RANDOM}"
+untrusted_local_path="$(nix build --no-link --print-out-paths --expr "derivation { name = \"${untrusted_unsigned_name}\"; system = \"${local_system}\"; builder = \"/bin/sh\"; args = [ \"-c\" \"echo hello from untrusted check > \\\$out\" ]; }")"
 
 echo "==> Build a trivial Windows derivation on the remote store"
 expr="$(mktemp -t windows-ssh-ng-builder-smoke.XXXXXX.nix)"
@@ -44,17 +61,25 @@ if [[ -n "${WIN_UNTRUSTED_USER:-}" ]]; then
   if [[ -n "${WIN_SSH_KEY:-}" ]]; then
     untrusted_store="${untrusted_store}&ssh-key=${WIN_SSH_KEY}"
   fi
-  echo "==> Verify trusted-only operation fails for untrusted endpoint"
-  set +e
-  verify_output="$(nix store verify --store "${untrusted_store}" --all --repair 2>&1)"
-  verify_status=$?
-  set -e
-  printf "%s\n" "${verify_output}"
-  if [[ ${verify_status} -eq 0 ]]; then
-    echo "expected repair verification to fail for untrusted endpoint" >&2
+  echo "==> Query untrusted remote store info"
+  untrusted_info="$(nix store info --store "${untrusted_store}" 2>&1)"
+  printf "%s\n" "${untrusted_info}"
+  if ! grep -Eq 'Trusted:[[:space:]]*0' <<<"${untrusted_info}"; then
+    echo "untrusted endpoint did not report Trusted: 0" >&2
     exit 1
   fi
-  if ! grep -Eqi "not privileged to repair paths|trusted-users" <<<"${verify_output}"; then
+
+  echo "==> Verify untrusted endpoint enforces signature checks"
+  set +e
+  copy_output="$(nix copy --to "${untrusted_store}" --no-check-sigs "${untrusted_local_path}" 2>&1)"
+  copy_status=$?
+  set -e
+  printf "%s\n" "${copy_output}"
+  if [[ ${copy_status} -eq 0 ]]; then
+    echo "expected copy to fail for untrusted endpoint" >&2
+    exit 1
+  fi
+  if ! grep -Eqi "lacks a signature by a trusted key|requires a signature by a trusted key" <<<"${copy_output}"; then
     echo "untrusted check failed for an unexpected reason" >&2
     exit 1
   fi
