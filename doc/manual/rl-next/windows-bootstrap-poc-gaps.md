@@ -4,7 +4,7 @@ prs: []
 ---
 
 The native Windows bootstrap smoke tests are intentionally still a proof of concept.
-The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep -> diffutils -> gawk -> findutils -> m4 -> tar`), with M17 validating source-built GNU tar 1.35 `tar.exe` on top of source-built GNU m4 1.4.21 and the earlier chained predecessors.
+The current milestone path proves that the Windows daemon can build fixed-output seeds and a chained source-built GNU tool path (`sed -> make -> grep -> diffutils -> gawk -> findutils -> m4 -> tar -> gzip`), with M18 validating source-built GNU gzip 1.14 `gzip.exe` on top of source-built GNU tar 1.35 and the earlier chained predecessors.
 
 Known PoC gaps:
 
@@ -19,6 +19,9 @@ Known PoC gaps:
 - M17 proves source-built GNU tar 1.35 after source-built GNU m4, but still uses seed `/usr/bin/tar` for bootstrap source unpack before source-built tar exists; this is deliberate and tracked in provenance.
 - M17 does not run upstream GNU tar test suites as acceptance criteria. The milestone is scoped to targeted `gnu`/`lib`/`src tar.exe` build targets and plain tar behavior smoke checks.
 - M17 keeps tar compatibility workarounds inline (including text/binary mode handling, localcharset headerless adjustment, cache variables, and LDADD fixups), with each marker recorded in build provenance.
+- M18 proves source-built GNU gzip 1.14 after source-built GNU tar, but does not remove seed `gzip`/`xz` from the bootstrap seed.
+- M18 unpacks `gzip-1.14.tar.xz` via source-built tar with `-J`; decompression is still provided by seed `xz`, so compressed-source unpack is not self-hosted yet.
+- M18 does not run upstream GNU gzip test suites as acceptance criteria; milestone acceptance remains targeted build plus focused smoke behavior.
 - M14 findutils still uses seed-provided `sort` and broader coreutils for configure/smoke-time behavior.
 - `locate`/`updatedb` remain intentionally deferred in M14 because findutils defaults embed `localstatedir` state paths that are out of scope for this PoC milestone.
 - The toolchain is MSYS/Cygwin-style POSIX on Windows, not MSVC-native and not MinGW-native.
@@ -31,12 +34,12 @@ Known PoC gaps:
 - The bootstrap path does not yet provide a nixpkgs-style `stdenv`, setup hooks, dependency propagation, or package composition model.
 - VC Build Tools and MSVC/native-toolchain bootstrapping progress remain out of scope for these milestones.
 - There is no source-built compiler yet. Self-hosting currently means replacing early userland build tools one at a time, not replacing the compiler seed.
-- A source-built compression/archive stack replacement is not complete yet; M17 proves plain tar behavior, not full compression-toolchain replacement.
+- A source-built compression/archive stack replacement is not complete yet; M18 adds source-built gzip after tar, but seed compression helpers are still in the bootstrap path.
 - Store paths and provenance are validated by the smoke scripts, but there is not yet a higher-level binary cache, trust, or promotion story for these PoC outputs.
 
 Current milestone intent:
 
 - Keep the PoC isolated until the source-built tool chain is useful enough to justify landing.
-- Keep M17 focused on proving a source-built archive tool after m4, not replacing the full archive/compression/bootstrap toolchain, while deferring seed shrinking and broad CI integration.
+- Keep M18 focused on proving source-built gzip after source-built tar, not replacing the full archive/compression/bootstrap toolchain, while deferring seed shrinking and broad CI integration.
 - Keep compatibility decisions visible in the smoke scripts, then factor and normalize once the path is demonstrably working.
 - Defer VC/MSVC work until the POSIX bootstrap path has a clear boundary and a concrete reason to cross into native toolchains.
