@@ -656,22 +656,33 @@ void runServiceMainForeground()
     runPipeDaemonLoop(storeConfig, stopEvent.get());
 }
 
+void runStdioConnection(TrustedFlag trusted)
+{
+    auto storeConfig = getServiceStoreConfig();
+    auto store = storeConfig->openStore();
+    store->init();
+    daemon::processConnection(
+        store, FdSource(getStandardInput()), FdSink(getStandardOutput()), trusted, daemon::NotRecursive);
+}
+
 int main_nix_daemon_windows(int argc, char ** argv)
 {
     auto installServiceRequested = false;
     auto uninstallServiceRequested = false;
     auto resetRequested = false;
     auto serviceMainRequested = false;
+    auto stdioRequested = false;
     auto foreground = false;
     auto devMode = false;
+    std::optional<TrustedFlag> forcedTrust = std::nullopt;
 
     parseCmdLine(argc, argv, [&](Strings::iterator & arg, const Strings::iterator & end) {
         if (*arg == "--daemon")
             ; // ignored for backwards compatibility
         else if (*arg == "--help")
             throw UsageError(
-                "supported options: --service-main [--foreground], --install-service [--dev-mode], "
-                "--uninstall-service, --reset [--dev-mode], --help, --version");
+                "supported options: --service-main [--foreground], --stdio [--force-trusted|--force-untrusted], "
+                "--install-service [--dev-mode], --uninstall-service, --reset [--dev-mode], --help, --version");
         else if (*arg == "--version")
             printVersion("nix-daemon-windows");
         else if (*arg == "--install-service")
@@ -684,6 +695,15 @@ int main_nix_daemon_windows(int argc, char ** argv)
             devMode = true;
         else if (*arg == "--service-main")
             serviceMainRequested = true;
+        else if (*arg == "--stdio")
+            stdioRequested = true;
+        else if (*arg == "--force-trusted") {
+            experimentalFeatureSettings.require(Xp::DaemonTrustOverride);
+            forcedTrust = Trusted;
+        } else if (*arg == "--force-untrusted") {
+            experimentalFeatureSettings.require(Xp::DaemonTrustOverride);
+            forcedTrust = NotTrusted;
+        }
         else if (*arg == "--foreground")
             foreground = true;
         else
@@ -692,17 +712,22 @@ int main_nix_daemon_windows(int argc, char ** argv)
     });
 
     const int selectedModes = static_cast<int>(installServiceRequested) + static_cast<int>(uninstallServiceRequested)
-                              + static_cast<int>(resetRequested) + static_cast<int>(serviceMainRequested);
+                              + static_cast<int>(resetRequested) + static_cast<int>(serviceMainRequested)
+                              + static_cast<int>(stdioRequested);
     if (selectedModes == 0)
         throw UsageError(
-            "missing operation: choose one of --service-main, --install-service, --uninstall-service, or --reset");
+            "missing operation: choose one of --service-main, --stdio, --install-service, --uninstall-service, or "
+            "--reset");
     if (selectedModes > 1)
         throw UsageError(
-            "options --service-main, --install-service, --uninstall-service, and --reset are mutually exclusive");
+            "options --service-main, --stdio, --install-service, --uninstall-service, and --reset are mutually "
+            "exclusive");
     if (devMode && !(installServiceRequested || resetRequested))
         throw UsageError("--dev-mode is only valid with --install-service or --reset");
     if (foreground && !serviceMainRequested)
         throw UsageError("--foreground is only valid with --service-main");
+    if (forcedTrust && !stdioRequested)
+        throw UsageError("--force-trusted and --force-untrusted are only valid with --stdio");
 
     if (installServiceRequested) {
         requireElevatedAdministrator("--install-service");
@@ -716,6 +741,8 @@ int main_nix_daemon_windows(int argc, char ** argv)
         installService(devMode);
     } else if (foreground) {
         runServiceMainForeground();
+    } else if (stdioRequested) {
+        runStdioConnection(forcedTrust.value_or(NotTrusted));
     } else {
         runServiceMain();
     }
