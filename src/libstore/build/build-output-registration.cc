@@ -290,12 +290,13 @@ SingleDrvOutputs registerBuildOutputs(BuildOutputContext ctx)
         assert(output && scratchPath);
         auto actualPath = realPathInHost(store.printStorePath(*scratchPath));
 
-        /* An optional file descriptor of a directory used for intermediate
-           operations. */
-        AutoCloseFD tempDirFd;
         /* RAII cleanup of a temporary directory inside the store that is used
            for intermediate operations. */
         AutoDelete delTempDir;
+        /* An optional file descriptor of a directory used for intermediate
+           operations. This must be destroyed before delTempDir so Windows temp
+           lock files are closed before the temp directory is deleted. */
+        AutoCloseFD tempDirFd;
 
         auto finish = [&](StorePath finalStorePath) {
             /* Store the final path */
