@@ -504,6 +504,8 @@ private:
 
     void findRuntimeRoots(Roots & roots, bool censor);
 
+    static std::filesystem::path tempDirLockFilePath(const std::filesystem::path & tempDir);
+
     std::pair<std::filesystem::path, AutoCloseFD> createTempDirInStore();
 
     typedef boost::unordered_flat_set<ino_t> InodeHash;

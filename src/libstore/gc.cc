@@ -547,12 +547,23 @@ void LocalStore::collectGarbage(const GCOptions & options, GCResults & results)
            by another process. We need to be sure that we can acquire an
            exclusive lock before deleting them. */
         if (baseName.find("tmp-", 0) == 0) {
+#ifdef _WIN32
+            auto lockPath = tempDirLockFilePath(realPath);
+            if (pathExists(lockPath)) {
+                auto tmpDirFd = openLockFile(lockPath, false);
+                if (!tmpDirFd || !lockFile(tmpDirFd.get(), ltWrite, false)) {
+                    debug("skipping locked tempdir %s", PathFmt(realPath));
+                    return;
+                }
+            }
+#else
             /* TODO Reconsider whether Follow is the right choice, here */
             auto tmpDirFd = openDirectory(realPath, FinalSymlink::Follow);
             if (!tmpDirFd || !lockFile(tmpDirFd.get(), ltWrite, false)) {
                 debug("skipping locked tempdir %s", PathFmt(realPath));
                 return;
             }
+#endif
         }
 
         printInfo("deleting '%1%'", path);

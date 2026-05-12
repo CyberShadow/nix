@@ -1312,6 +1312,11 @@ StorePath LocalStore::addToStoreFromDump(
     return dstPath;
 }
 
+std::filesystem::path LocalStore::tempDirLockFilePath(const std::filesystem::path & tempDir)
+{
+    return tempDir / ".nix-temp-lock";
+}
+
 /* Create a temporary directory in the store that won't be
    garbage-collected until the returned FD is closed. */
 std::pair<std::filesystem::path, AutoCloseFD> LocalStore::createTempDirInStore()
@@ -1325,7 +1330,11 @@ std::pair<std::filesystem::path, AutoCloseFD> LocalStore::createTempDirInStore()
            We'll repeat until 'tmpDir' exists and we've locked it.
            Make the directory accessible only to the current user. */
         tmpDirFn = createTempDir(std::filesystem::path{config->realStoreDir.get()}, "tmp", /*mode=*/0700);
+#ifdef _WIN32
+        tmpDirFd = openLockFile(tempDirLockFilePath(tmpDirFn), true);
+#else
         tmpDirFd = openDirectory(tmpDirFn, FinalSymlink::DontFollow);
+#endif
         if (!tmpDirFd) {
             continue;
         }
