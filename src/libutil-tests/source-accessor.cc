@@ -200,6 +200,19 @@ TEST_F(FSSourceAccessorTest, ambientRootReadsLogicalDrivePathOnWindows)
     EXPECT_EQ(accessor->readFile(logicalPath), "hello from windows logical path");
 }
 
+TEST_F(FSSourceAccessorTest, repeatedReadsDoNotExhaustCrtDescriptorTableOnWindows)
+{
+#ifndef _WIN32
+    GTEST_SKIP() << "Windows-only file descriptor regression coverage";
+#endif
+    auto filePath = tmpDir / "repeated-read.txt";
+    writeFile(filePath, "content");
+
+    auto accessor = makeFSSourceAccessor(tmpDir);
+    for (size_t i = 0; i < 2048; ++i)
+        EXPECT_EQ(accessor->readFile(CanonPath("repeated-read.txt")), "content");
+}
+
 /* ----------------------------------------------------------------------------
  * RestoreSink non-directory at root (no dirFd)
  * --------------------------------------------------------------------------*/

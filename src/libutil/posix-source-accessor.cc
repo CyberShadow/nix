@@ -635,9 +635,9 @@ void WindowsSourceAccessor::readFile(const CanonPath & path, Sink & sink, fun<vo
 
     auto ap = makeAbsPath(path);
 
-    AutoCloseFD fd = toDescriptor(open(ap.string().c_str(), O_RDONLY));
+    AutoCloseFD fd = openFileReadonly(ap);
     if (!fd)
-        throw SysError("opening file '%1%'", ap.string());
+        throw NativeSysError("opening file '%1%'", ap.string());
 
     auto size = getFileSize(fd.get());
 
