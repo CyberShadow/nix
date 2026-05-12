@@ -16,6 +16,42 @@ static_assert(S_IFLNK != S_IFCHR, "S_IFLNK must not equal S_IFCHR");
 
 namespace nix {
 
+static void makeMutableForDeletion(const std::filesystem::path & path)
+{
+    auto attrs = GetFileAttributesW(path.c_str());
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+        auto lastError = GetLastError();
+        if (lastError == ERROR_FILE_NOT_FOUND || lastError == ERROR_PATH_NOT_FOUND)
+            return;
+        throw windows::WinError(lastError, "getting attributes of %s", PathFmt(path));
+    }
+
+    if (attrs & FILE_ATTRIBUTE_READONLY) {
+        if (!SetFileAttributesW(path.c_str(), attrs & ~FILE_ATTRIBUTE_READONLY))
+            throw windows::WinError("clearing read-only attribute on %s", PathFmt(path));
+    }
+}
+
+static void makeTreeMutableForDeletion(const std::filesystem::path & path)
+{
+    makeMutableForDeletion(path);
+
+    std::error_code ec;
+    auto status = std::filesystem::symlink_status(path, ec);
+    if (ec || !std::filesystem::is_directory(status) || std::filesystem::is_symlink(status))
+        return;
+
+    std::filesystem::recursive_directory_iterator i{path, ec};
+    if (ec)
+        throw SysError(ec.default_error_condition().value(), "opening directory %1%", PathFmt(path));
+
+    for (std::filesystem::recursive_directory_iterator end; i != end; i.increment(ec)) {
+        if (ec)
+            throw SysError(ec.default_error_condition().value(), "enumerating directory %1%", PathFmt(path));
+        makeMutableForDeletion(i->path());
+    }
+}
+
 void setWriteTime(
     const std::filesystem::path & path, time_t accessedTime, time_t modificationTime, std::optional<bool> optIsSymlink)
 {
@@ -76,6 +112,8 @@ std::filesystem::path defaultTempDir()
 
 void deletePath(const std::filesystem::path & path)
 {
+    makeTreeMutableForDeletion(path);
+
     std::error_code ec;
     std::filesystem::remove_all(path, ec); // NOLINT(bugprone-unsafe-functions)
     if (ec && ec != std::errc::no_such_file_or_directory)
