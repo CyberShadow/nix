@@ -39,8 +39,9 @@ untrusted_unsigned_name="windows-ssh-ng-untrusted-smoke-${RANDOM}-${RANDOM}"
 untrusted_local_path="$(nix build --no-link --print-out-paths --expr "derivation { name = \"${untrusted_unsigned_name}\"; system = \"${local_system}\"; builder = \"/bin/sh\"; args = [ \"-c\" \"echo hello from untrusted check > \\\$out\" ]; }")"
 
 echo "==> Build a trivial Windows derivation on the remote store"
-expr="$(mktemp -t windows-ssh-ng-builder-smoke.XXXXXX.nix)"
-trap 'rm -f "${expr}"' EXIT
+tmpdir="$(mktemp -d -t windows-ssh-ng-smoke.XXXXXX)"
+trap 'rm -rf "${tmpdir}"' EXIT
+expr="${tmpdir}/builder-smoke.nix"
 cat >"${expr}" <<EOF
 derivation {
   name = "windows-builder-ssh-ng-smoke";
@@ -58,6 +59,36 @@ EOF
 nix build --eval-store auto --store "${store}" \
   --extra-experimental-features windows-builder \
   --file "${expr}" \
+  --no-link \
+  --print-out-paths
+
+echo "==> Build a recursive Windows fixed-output derivation with nested directories"
+recursive_expr="${tmpdir}/recursive-fod-smoke.nix"
+cat >"${recursive_expr}" <<EOF
+derivation {
+  name = "windows-recursive-fod-nested-smoke";
+  system = "${win_system}";
+  SystemRoot = "C:\\\\Windows";
+  windir = "C:\\\\Windows";
+  ComSpec = "C:\\\\Windows\\\\System32\\\\cmd.exe";
+  PATH = "C:\\\\Windows\\\\System32;C:\\\\Windows";
+  PATHEXT = ".COM;.EXE;.BAT;.CMD";
+  builder = "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+  args = [
+    "-NoProfile"
+    "-NonInteractive"
+    "-Command"
+    "\$target = Join-Path \$env:out 'import/core/sys/netbsd/stdlib.d'; New-Item -ItemType Directory -Path (Split-Path -Parent \$target) -Force | Out-Null; Set-Content -LiteralPath \$target -Value 'materialization repro payload' -Encoding ASCII"
+  ];
+  outputHashMode = "recursive";
+  outputHashAlgo = "sha256";
+  outputHash = "sha256-IREBfn/LBA1/35H0WUJx4nWOf0xQyvmQJfpl+8QHzVU=";
+}
+EOF
+
+nix build --eval-store auto --store "${store}" \
+  --extra-experimental-features windows-builder \
+  --file "${recursive_expr}" \
   --no-link \
   --print-out-paths
 

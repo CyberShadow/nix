@@ -181,6 +181,11 @@ void RestoreSink::createDirectory(const CanonPath & path)
     auto p = append(dstPath, path);
     if (!std::filesystem::create_directory(p))
         throw Error("path '%s' already exists", p.string());
+    if (!dirFd && path.isRoot()) {
+        dirFd = openDirectory(p, FinalSymlink::DontFollow);
+        if (!dirFd)
+            throw NativeSysError("opening directory %s", PathFmt(p));
+    }
 #endif
 };
 
