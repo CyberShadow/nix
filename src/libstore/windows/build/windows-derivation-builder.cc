@@ -37,6 +37,17 @@ AutoCloseFD openNul()
     return nul;
 }
 
+std::string getSystemDrive()
+{
+    wchar_t path[MAX_PATH];
+    const UINT length = GetSystemWindowsDirectoryW(path, MAX_PATH);
+    if (length == 0)
+        throw WinError("getting the system Windows directory");
+    if (length >= MAX_PATH)
+        throw Error("the system Windows directory exceeds MAX_PATH");
+    return std::filesystem::path{std::wstring_view{path, length}}.root_name().string();
+}
+
 std::wstring windowsEscapeArg(std::wstring_view arg)
 {
     if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring_view::npos)
@@ -329,6 +340,8 @@ void WindowsDerivationBuilder::initEnv()
     env.clear();
 
     env["PATH"] = "/path-not-set";
+    // Windows expands the default ProgramData location via %SystemDrive%.
+    env["SystemDrive"] = getSystemDrive();
     env["HOME"] = (tmpDir / "homeless-shelter").string();
     env["NIX_STORE"] = store.config->realStoreDir.get().string();
     env["NIX_BUILD_CORES"] = fmt(

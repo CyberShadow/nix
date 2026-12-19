@@ -5,7 +5,12 @@
 #ifndef _WIN32
 #  include "unix/xdg-dirs.hh"
 #else
+#  include "nix/util/error.hh"
 #  include "nix/util/windows-known-folders.hh"
+
+#  define WIN32_LEAN_AND_MEAN
+#  include <windows.h>
+#  include <userenv.h>
 #endif
 
 namespace nix {
@@ -36,6 +41,19 @@ std::filesystem::path getConfigDir()
 
 std::vector<std::filesystem::path> getConfigDirs()
 {
+#ifdef _WIN32
+    if (!getEnvOs(OS_STR("NIX_CONFIG_HOME"))) {
+        DWORD flags;
+        if (!GetProfileType(&flags)) {
+            const DWORD error = GetLastError();
+            // The Windows builder logs on without loading a user profile.
+            // There is no roaming AppData config directory in that session.
+            if (error == ERROR_FILE_NOT_FOUND)
+                return {};
+            throw windows::WinError(error, "getting the current user profile type");
+        }
+    }
+#endif
     std::filesystem::path configHome = getConfigDir();
     std::vector<std::filesystem::path> result;
     result.push_back(configHome);
