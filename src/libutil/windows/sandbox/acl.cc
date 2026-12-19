@@ -1,6 +1,7 @@
 #include "acl.hh"
 
 #include "nix/util/error.hh"
+#include "nix/util/file-descriptor.hh"
 #include "nix/util/os-string.hh"
 
 #include <string>
@@ -106,6 +107,36 @@ PACL getSavedDacl(const SavedAcl & saved)
     return dacl;
 }
 
+void setPathDacl(const SavedAcl & saved, PACL dacl)
+{
+    if (saved.propagate) {
+        std::wstring path = toWidePath(saved.path);
+        const DWORD result = SetNamedSecurityInfoW(
+            path.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, dacl, nullptr);
+        if (result != ERROR_SUCCESS)
+            throwWindowsAclError(result, saved.path, "SetNamedSecurityInfoW");
+        return;
+    }
+
+    // SetSecurityInfo does not propagate ACEs when the handle is opened with
+    // MAXIMUM_ALLOWED. A non-inheriting ACE alone does not prevent a tree walk.
+    AutoCloseFD handle{CreateFileW(
+        toWidePath(saved.path).c_str(),
+        MAXIMUM_ALLOWED,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_FLAG_BACKUP_SEMANTICS,
+        nullptr)};
+    if (!handle)
+        throwWindowsAclError(GetLastError(), saved.path, "CreateFileW");
+
+    const DWORD result =
+        SetSecurityInfo(handle.get(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, dacl, nullptr);
+    if (result != ERROR_SUCCESS)
+        throwWindowsAclError(result, saved.path, "SetSecurityInfo");
+}
+
 SavedAcl mutatePathAcl(
     std::wstring_view sidString,
     const std::filesystem::path & path,
@@ -117,6 +148,7 @@ SavedAcl mutatePathAcl(
     SavedAcl saved{
         .path = path,
         .securityDescriptor = capturePathDaclDescriptor(path),
+        .propagate = inheritance != NO_INHERITANCE,
     };
 
     PACL oldDacl = getSavedDacl(saved);
@@ -133,11 +165,7 @@ SavedAcl mutatePathAcl(
     if (setEntriesResult != ERROR_SUCCESS)
         throwWindowsAclError(setEntriesResult, path, "SetEntriesInAclW");
 
-    std::wstring mutablePath = toWidePath(path);
-    const DWORD setSecurityResult = SetNamedSecurityInfoW(
-        mutablePath.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, newDacl.acl, nullptr);
-    if (setSecurityResult != ERROR_SUCCESS)
-        throwWindowsAclError(setSecurityResult, path, "SetNamedSecurityInfoW");
+    setPathDacl(saved, newDacl.acl);
 
     return saved;
 }
@@ -174,12 +202,7 @@ void revertAcl(const SavedAcl & saved)
         throwWindowsAclError(errorCode, saved.path, "GetFileAttributesW");
     }
 
-    PACL savedDacl = getSavedDacl(saved);
-    std::wstring mutablePath = toWidePath(saved.path);
-    const DWORD setSecurityResult = SetNamedSecurityInfoW(
-        mutablePath.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, savedDacl, nullptr);
-    if (setSecurityResult != ERROR_SUCCESS)
-        throwWindowsAclError(setSecurityResult, saved.path, "SetNamedSecurityInfoW");
+    setPathDacl(saved, getSavedDacl(saved));
 }
 
 } // namespace nix::windows::sandbox::acl

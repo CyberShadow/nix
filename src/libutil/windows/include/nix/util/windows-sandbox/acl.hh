@@ -15,6 +15,7 @@ struct SavedAcl
 {
     std::filesystem::path path;
     std::vector<std::byte> securityDescriptor;
+    bool propagate;
 };
 
 SavedAcl
